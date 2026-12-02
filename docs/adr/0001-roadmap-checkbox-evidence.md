@@ -1,6 +1,6 @@
 # 0001 — Roadmap checkbox evidence and staleness date
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-02
 - Roadmap step: none (out-of-band process step requested by the owner)
 
