@@ -115,7 +115,7 @@ admin; Claude Code only writes the files into `deploy/system/`.
 ### Host and users
 
 - [ ] SSH key-only for admin; `PasswordAuthentication no`, `PermitRootLogin no`; host firewall and cloud security list allow inbound 22 only.
-- [ ] Automatic security updates; Claude Code pinned and updated by the owner.
+- [ ] System updates by hand, between tasks: all updates, no automatic reboot, the `dnf-automatic` timers masked (ADR 0004); Claude Code pinned and updated by the owner. Automatic updates that run only while no job is active are a required follow-up, built once the reconciler can report idle (M2; ADR 0004).
 - [ ] Users: `polaris`, `claude-svc` (nologin), `ops-agent`, `polaris-proxy` (nologin); groups `polaris-read` (mirror readers) and `polaris-job` (holds `claude-svc`, reads `in/`).
 - [ ] Folders: `/srv/polaris/mirrors` (polaris rw, polaris-read r), `/srv/polaris/jobs`, `/var/log/polaris`, `/etc/polaris/secrets` (0700 dir, 0600 files, owner polaris).
 - [ ] PostgreSQL 16 on the Unix socket only; peer auth maps `polaris` to role `polaris_rw`.

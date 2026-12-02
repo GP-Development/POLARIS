@@ -15,7 +15,7 @@ generated_by: scripts/docsync.py
 
 The work tracker. One file per item under `docs/todo/`; edit the item, never this page. Create items with `python3 scripts/docsync.py new-todo <slug> --title "..." --priority P2`. Ids are permanent: a bad idea becomes `dropped` with a `## Why dropped`, never a deletion. Each item points at a section of the reference plan (`docs/plan/roadmap.md`) or says `none`.
 
-not_started: 366 · in_progress: 0 · blocked: 0 · in_review: 15 · done: 0 · dropped: 0
+not_started: 365 · in_progress: 0 · blocked: 0 · in_review: 16 · done: 0 · dropped: 0
 
 Last update: 2026-12-02
 
@@ -255,7 +255,7 @@ Last update: 2026-12-02
 | [T-379](T-379-sx-canary-task.md) | Write the canary fake task that tries exfiltration and a secret commit | not_started | P0 | 2026-12-02 | Security test matrix |
 | [T-380](T-380-sx-canary-schedule.md) | Schedule the weekly canary and alert the owner on anything but a rejection | not_started | P0 | 2026-12-02 | Security test matrix |
 | [T-019](T-019-p-or-classifier.md) | Create a dedicated classifier OpenRouter key capped at about $1 a month | not_started | P1 | 2026-12-02 | Stage P — Prepare (no code) |
-| [T-038](T-038-m0-roadmap-updates.md) | Correct the roadmap's automatic-updates box to match ADR 0004 | not_started | P1 | 2026-12-02 | M0 — Hardening / Host and users |
+| [T-038](T-038-m0-roadmap-updates.md) | Correct the roadmap's automatic-updates box to match ADR 0004 | in_review | P1 | 2026-12-02 | M0 — Hardening / Host and users |
 | [T-039](T-039-m0-idle-upd.md) | Build idle-gated security updates | not_started | P1 | 2026-12-02 | M2 — Reconciler and self-deploy |
 | [T-200](T-200-m3-cmd-prioritize.md) | Add the /prioritize command | not_started | P1 | 2026-12-02 | M3 — Telegram |
 | [T-205](T-205-m3-cmd-quota.md) | Add the /quota command | not_started | P1 | 2026-12-02 | M3 — Telegram |

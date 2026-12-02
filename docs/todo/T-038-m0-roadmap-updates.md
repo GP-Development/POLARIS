@@ -1,7 +1,7 @@
 ---
 id: T-038
 title: "Correct the roadmap's automatic-updates box to match ADR 0004"
-status: not_started
+status: in_review
 priority: P1
 produces: [docs/plan/roadmap.md]
 blocked_by: []
@@ -26,8 +26,8 @@ The roadmap is frozen and changes only after the private plan does; setting the 
 
 ## Definition of done
 
-- [ ] The box text matches ADR 0004 (by hand) and points at the idle-gated follow-up.
-- [ ] No heading changes, so no TODO's roadmap link breaks.
+- [x] The box text matches ADR 0004 (by hand) and points at the idle-gated follow-up.
+- [x] No heading changes, so no TODO's roadmap link breaks.
 - [ ] The owner updated the private plan first and set the reconcile date.
 - [ ] Every path in `produces` exists and none is a `stub` or `draft`.
 - [ ] Every doc in `produces` has been re-read and reviewed.
