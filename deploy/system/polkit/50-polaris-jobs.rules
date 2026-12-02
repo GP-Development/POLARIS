@@ -19,8 +19,8 @@
 //  4. the verb is exactly "start" or "stop" (not restart, reload, kill, try-restart, freeze ...);
 //  5. the unit name matches ^polaris-job@[a-z0-9][a-z0-9-]{0,63}\.service$ . The instance is the job
 //     ID: 1 to 64 characters of a-z, 0-9 and "-", not starting with "-". Dots, slashes, uppercase,
-//     whitespace and NUL cannot match, so polaris-job@.service, polaris-job@..service, a drop-in
-//     such as polaris-job@x.service.d, and a path such as polaris-job@../x.service are all refused.
+//     whitespace and NUL cannot match, so an empty instance, a dotted one such as "..", a drop-in
+//     folder name ending in .service.d, and anything containing a slash are all refused.
 //     The roadmap says polaris-job@*.service; this is deliberately narrower (ADR 0010, ADR 0009).
 //     The job runner and executor (M1, T-102 and T-103) must generate IDs that fit this pattern.
 //

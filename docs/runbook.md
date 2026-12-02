@@ -1051,10 +1051,155 @@ sudo rmdir /var/lib/claude-svc/.claude
 `rmdir` only removes an empty folder. If `claude setup-token` has already stored a login
 there, keep the folder.
 
+### Step 14 — Install the polkit rule (polaris may start and stop job units only)
+
+**What and why**
+
+polkit is the part of Linux that decides whether an account that is not root may ask
+systemd to do something. The orchestrator runs as `polaris`, and it must be able to start
+and stop agent job units without `sudo`. This one rule file is the whole permission. It says
+yes only when all of these are true: the user is exactly `polaris`, the action is "manage
+units", the verb is exactly `start` or `stop`, and the unit is named
+`polaris-job@<job-id>.service`, where the job ID is 1 to 64 characters of `a-z`, `0-9` and
+`-`, and does not begin with `-`. For anything else the rule gives no answer, and polkit
+falls back to its default, which for a service account with no login session is a refusal.
+The rule never says "no" itself, so it cannot override a rule you add on purpose later.
+
+This protects the host from a buggy or compromised orchestrator (invariants S1 and S11, the
+"who may start units" half; the `sudoers` half is a later step). Without it, `polaris` would
+need `sudo` or a broad rule to run a job, and could then start, stop or reload any unit on
+the machine. The file is owned by root with mode 0644, so `polaris` can read it but never
+change it.
+
+Four things to know before you run it:
+
+- **Narrower than the roadmap on purpose.** The roadmap writes `polaris-job@*.service`. The
+  rule accepts only the strict job-ID pattern above, so an empty job ID, a dotted one such as
+  `..`, a drop-in folder name ending in `.service.d`, or a name with a slash is refused
+  (ADR 0010, ADR 0009). The job ID must come from the executor in that form (M1).
+- **The file install starts nothing.** Check A below only asks polkit a question. It starts
+  no unit and changes nothing.
+- **Check B is the one place a job unit is started in M0.** It runs the placeholder
+  `/usr/bin/true`, which does nothing, and it needs a job folder. It is the check for T-057,
+  and it is the only check that shows systemd really hands polkit the unit name and the
+  verb. If systemd did not, the rule would refuse the legitimate start (it fails closed),
+  and you would see that refusal in check B.
+- **Expected values marked "from memory" are not verified.** The versions, the SELinux type
+  and the journal wording below come from the author's memory of RHEL 9, not from a test on
+  a host. Record what you see. If it differs, stop and read why; do not edit the rule to make
+  a check pass.
+
+If you copied `deploy/system` to the host before this step existed, run the copy block from
+"Before you start" again so the new file arrives and its checksum is checked.
+
+**Commands (run as admin)**
+
+```bash
+sudo stat -c '%a %U:%G %n' /etc/polkit-1/rules.d
+sudo install -o root -g root -m 0644 "$D/polkit/50-polaris-jobs.rules" /etc/polkit-1/rules.d/50-polaris-jobs.rules
+sudo restorecon -nv /etc/polkit-1/rules.d/50-polaris-jobs.rules
+```
+
+The first command only shows the owner and mode of the rules folder. Leave that folder as it
+is; its owner and mode differ between polkit builds, and `polkitd` has to be able to read
+it. The third command is a dry run (`-n`) of the SELinux label check. If it prints a line
+that starts with `Would relabel`, run `sudo restorecon -v /etc/polkit-1/rules.d/50-polaris-jobs.rules`
+once, then run the dry run again. It must then print nothing. polkit reloads its rules by
+itself when the folder changes (from memory); the journal line in Verify shows it.
+
+**Verify**
+
+Check A asks polkit about each case and starts nothing. `pkcheck` exits 0 for "authorized"
+and non-zero for anything else.
+
+```bash
+pkaction --version
+systemctl --version | head -n 1
+sudo stat -c '%a %U:%G %n' /etc/polkit-1/rules.d/50-polaris-jobs.rules
+ls -Z /etc/polkit-1/rules.d/50-polaris-jobs.rules
+sudo restorecon -nv /etc/polkit-1/rules.d/50-polaris-jobs.rules
+sudo journalctl -u polkit --since "-5min" --no-pager | grep -iE 'rules|error'
+sudo -u polaris sh -c '
+P=polaris-job@
+chk() { pkcheck --action-id org.freedesktop.systemd1.manage-units --process $$ --detail unit "$1" --detail verb "$2" >/dev/null 2>&1; echo "$?  $2  ${1#"$P"}"; }
+chk "${P}test.service" start
+chk "${P}test.service" stop
+chk "${P}test.service" restart
+chk "${P}test.service" reload
+chk "${P}..service" start
+chk "${P}Test.service" start
+chk "${P}.service" start
+chk sshd.service start
+'
+```
+
+Check B (T-057) makes a throw-away job folder, then does three real requests as `polaris`.
+Stopping a unit that is not running does nothing even if it is allowed, which is why the
+"other unit" request uses `stop`: if the rule were wrong, this check could not harm the host.
+
+```bash
+sudo install -d -o polaris -g polaris-job -m 0750 /srv/polaris/jobs/test
+J=polaris-job@test
+sudo -u polaris systemctl start "$J.service"; echo "start job unit: exit $?"
+sudo -u polaris systemctl restart "$J.service"; echo "restart job unit: exit $?"
+sudo -u polaris systemctl stop systemd-tmpfiles-clean.service; echo "stop other unit: exit $?"
+```
+
+**Expected output**
+
+```text
+<pkaction version, from memory 0.117 on RHEL 9; record yours>
+<systemd version, from memory 252 on RHEL 9; record yours>
+644 root:root /etc/polkit-1/rules.d/50-polaris-jobs.rules
+system_u:object_r:etc_t:s0 /etc/polkit-1/rules.d/50-polaris-jobs.rules
+(no output from restorecon)
+<journal lines that mention the rules folder, and no line with "Error">
+0  start  test.service
+0  stop  test.service
+1  restart  test.service
+1  reload  test.service
+1  start  ..service
+1  start  Test.service
+1  start  .service
+1  start  sshd.service
+```
+
+Check B, expected:
+
+```text
+start job unit: exit 0
+restart job unit: exit 1
+stop other unit: exit 1
+```
+
+Reading it: each line is the exit code, the verb, and the unit name without its
+`polaris-job@` prefix (the job ID, then `.service`). The two `0` lines in check A are the only
+allowed requests. Every other line must be non-zero. On some versions `pkcheck` prints `3` ("a login prompt would be needed") instead
+of `1`; either is a refusal. In check B the refused requests print a message such as
+"Interactive authentication required"; the exact words may differ. `systemctl start` exits 0
+once the unit has run `/usr/bin/true`. The SELinux type `etc_t` is from memory: if yours
+differs, run `sudo ausearch -m avc -ts recent` and read it; do not guess and do not turn
+SELinux down. If the first line of check B is refused, systemd is probably not giving polkit
+the `unit` and `verb`: stop, record the versions, and tell the author; do not widen the rule.
+
+What this cannot show: that every other unit on the host stays out of reach for `polaris`.
+Check A and B try a few; the rule's tests (`PolkitRuleExecTest`) try many more. Only the
+M0 exit test and your own trace of a real task prove the whole chain.
+
+**Undo**
+
+```bash
+sudo rm /etc/polkit-1/rules.d/50-polaris-jobs.rules
+sudo rmdir /srv/polaris/jobs/test
+```
+
+After the rule is removed, `polaris` can no longer start or stop any unit. The `rmdir` only
+removes an empty folder and only matters if you ran check B.
+
 ### Final check
 
 Run each step's Verify again, in order, and compare with its Expected output. Do this
-once after step 13, and again after every future `dnf upgrade` (steps 7 to 13 first,
+once after step 14, and again after every future `dnf upgrade` (steps 7 to 14 first,
 because those packages can change the cage), and after any reboot. Check once a month
 that your snapshot still exists and that you know how to restore it.
 
@@ -1074,7 +1219,7 @@ These belong to later steps. Each points to its line in `docs/plan/roadmap.md`:
 | The nine `sudoers` lines for `ops-agent` | M0, "Ops agent", second item |
 | Snippet-message format in `docs/ops-agent.md` | M0, "Ops agent", third item |
 | Starting `polaris-job@<job-id>`: the real `ExecStart` (the job runner) and each job's folder; the unit file itself is step 13 | M1, build steps 4 and 5 |
-| polkit rule for `polaris` | M0, "Egress proxy and job unit", fourth item |
+| Adding `polaris.service` restart to the polkit rule (the rule itself is step 14) | M0, "Egress proxy and job unit", fourth item, "from M2" (T-056) |
 | One-time `claude setup-token` login as `claude-svc` | M0, "Egress proxy and job unit", fifth item |
 | `CODEOWNERS`, `policy.yml`, `gitleaks`, `merge_mode` (in each managed repo) | M0, "GitHub and repo controls" |
 | The M0 exit test `tests/invariants/m0.sh` | M0, "Exit test" |
