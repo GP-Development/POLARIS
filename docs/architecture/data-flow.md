@@ -5,7 +5,7 @@ status: authoritative
 owns: How tasks, jobs, files and records move, and which flows are actually built
 update_when: A change alters how something moves, or a described network rule changes
 depends_on: []
-governs: [deploy/system/nftables/**, deploy/system/squid/**, deploy/system/systemd/**]
+governs: [deploy/system/nftables/**, deploy/system/polkit/**, deploy/system/squid/**, deploy/system/systemd/**]
 ---
 
 # Data flow
@@ -51,6 +51,24 @@ rule set a job will run under, not a flow that moves data today.
 | `/tmp` | Its own private one. | `PrivateTmp=yes` | A job cannot read or plant files in another job's `/tmp`. |
 | Gain rights | No capability, no new privileges. | `CapabilityBoundingSet=` and `AmbientCapabilities=` (both empty), `NoNewPrivileges=yes` | A compromised job cannot become root or use a root-only power. |
 | Memory and time | Memory is capped at 1.5 GB (the kernel kills the job's processes past it). The unit is stopped after one hour. | `MemoryMax=`, `RuntimeMaxSec=` | A runaway job cannot starve the host or run for ever. |
+
+### Who may start a job unit (S1, S11)
+
+Starting or stopping a job unit is a request from `polaris` to systemd, and polkit decides it.
+The rule, `deploy/system/polkit/50-polaris-jobs.rules`, answers yes for exactly one kind of
+request: user `polaris`, action "manage units", verb `start` or `stop`, and a unit named
+`polaris-job@<job-id>.service` with a job ID of 1 to 64 characters of `a-z`, `0-9` and `-`
+(not starting with `-`). Every other request gets no answer from the rule and falls to polkit's
+default, which is expected to refuse a service account with no login session (the owner checks
+that on the host, runbook step 14). Nothing built so far makes that request: the executor (M1 step 4)
+will. The rule is written and tested here; installing it is the owner's step (runbook step 14,
+T-057), and it is not proven on a real host yet (ADR 0010).
+
+| Request | Answer | Enforced by |
+| --- | --- | --- |
+| `polaris` starts or stops `polaris-job@<job-id>.service` with a strict job ID | Yes | `50-polaris-jobs.rules` |
+| `polaris` restarts, reloads or kills it; any other unit; a job ID with `.`, `/`, capitals or more than 64 characters | No answer, then the default refusal | `50-polaris-jobs.rules` (returns `null`) |
+| `claude-svc` or any other account, any request | No answer, then the default refusal | the rule names `polaris` only |
 
 Trust boundary: the job and everything it writes are untrusted. Unix permissions on the
 job folder (set by M1's executor, ADR 0002) still decide whether `claude-svc` may write

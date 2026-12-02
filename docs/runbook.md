@@ -283,7 +283,7 @@ sudo needs-restarting -r
 If the last command says a reboot is needed, reboot now, before any hardening, then log
 in again with the admin key from step 3 and set `D` again.
 
-After every future `dnf upgrade`: run again the Verify commands of steps 7 to 13.
+After every future `dnf upgrade`: run again the Verify commands of steps 7 to 14.
 
 **Verify**
 
@@ -978,7 +978,7 @@ can write, with no memory or time limit, and with no network limit of its own.
 
 Three things to know before you run it:
 
-- **Nothing starts.** This step only installs the file. Do not start `polaris-job@test`.
+- **Nothing starts.** This step only installs the file. Do not start `polaris-job@test`. The one exception is check B in step 14, which runs the placeholder once.
   Until M1 the unit runs a placeholder (`/usr/bin/true`) that does nothing. And it will
   refuse to start without a job folder, on purpose: no folder, no job.
 - **`localhost` is wider than the nftables rule.** The unit allows all of `127.0.0.0/8`.
@@ -1134,8 +1134,10 @@ chk sshd.service start
 ```
 
 Check B (T-057) makes a throw-away job folder, then does three real requests as `polaris`.
-Stopping a unit that is not running does nothing even if it is allowed, which is why the
-"other unit" request uses `stop`: if the rule were wrong, this check could not harm the host.
+Run it once, not on every repeat of the Final check. The "other unit" request uses `stop`
+on a unit that is normally not running: stopping an idle unit does nothing, and at worst it
+would cut short a harmless cleanup. So if the rule were wrong, this check could not harm the
+host the way a `start` or `restart` of a service such as `sshd` could.
 
 ```bash
 sudo install -d -o polaris -g polaris-job -m 0750 /srv/polaris/jobs/test
@@ -1174,8 +1176,8 @@ stop other unit: exit 1
 
 Reading it: each line is the exit code, the verb, and the unit name without its
 `polaris-job@` prefix (the job ID, then `.service`). The two `0` lines in check A are the only
-allowed requests. Every other line must be non-zero. On some versions `pkcheck` prints `3` ("a login prompt would be needed") instead
-of `1`; either is a refusal. In check B the refused requests print a message such as
+allowed requests. Every other line must be non-zero. On some versions `pkcheck` prints `3`
+("a login prompt would be needed") instead of `1`; either is a refusal. In check B the refused requests print a message such as
 "Interactive authentication required"; the exact words may differ. `systemctl start` exits 0
 once the unit has run `/usr/bin/true`. The SELinux type `etc_t` is from memory: if yours
 differs, run `sudo ausearch -m avc -ts recent` and read it; do not guess and do not turn

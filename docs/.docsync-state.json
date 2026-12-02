@@ -8,7 +8,8 @@
     "0006",
     "0007",
     "0008",
-    "0009"
+    "0009",
+    "0010"
   ],
   "adrs": {
     "0001": "77eb3150bf8d72c8",
@@ -33,16 +34,17 @@
       "verified_against": {}
     },
     "data-flow": {
-      "fingerprint": "b527155c82d4b15f",
+      "fingerprint": "d4c512929a6b28f0",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-02",
-        "note": "Re-read the whole file after adding the job-unit row to Agent egress (S2), the new Job sandbox (S1) section and deploy/system/systemd/** to governs. Checked against deploy/system/systemd/polaris-job@.service (every value described is in the file), the nftables and squid files (unchanged; the narrow-versus-coarse layer claim matches ADR 0003), and ADR 0009. The new section says plainly that nothing starts the unit yet."
+        "note": "Re-read the whole Job sandbox section and the new 'Who may start a job unit' section against deploy/system/polkit/50-polaris-jobs.rules (now in governs): user, action, verbs, strict job-ID pattern, null fall-through all match the file. Says plainly that nothing built so far makes the request (executor is M1 step 4) and that the default refusal is expected, not proven, until runbook step 14 runs on the host. nftables, squid and systemd files unchanged, so the earlier sections still hold."
       },
       "path": "docs/architecture/data-flow.md",
-      "reviewed_fingerprint": "b527155c82d4b15f",
+      "reviewed_fingerprint": "d4c512929a6b28f0",
       "verified_against": {
         "path:deploy/system/nftables/**": "f2be831dc052b5e8",
+        "path:deploy/system/polkit/**": "415d1a40e3783138",
         "path:deploy/system/squid/**": "a37b98043238eaf1",
         "path:deploy/system/systemd/**": "f98e98a36e0b0a09"
       }
@@ -87,16 +89,16 @@
       "verified_against": {}
     },
     "runbook": {
-      "fingerprint": "8577fad9f6e3bfd7",
+      "fingerprint": "31c4c06d9989120b",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-02",
-        "note": "Re-read the whole of step 13 and each edited passage (intro paragraph, step 4 and Final check step counts, step 12 first paragraph, Not-in-this-step row) against deploy/system/** (stale dependency path:deploy/system/**; the only new file is systemd/polaris-job@.service). Checked: installed path and mode, the claude-svc home /var/lib/claude-svc from step 5 and the jobs folder mode from step 6 match the unit; every setting named in the prose is in the file; the Verify block was run offline against the file and its output matches the Expected block (5.9 MEDIUM is the systemd 255 offline score, stated as informational). Not checked: behaviour on a real RHEL 9 host (older systemd, SELinux), which is the owner's step and the M0 exit test."
+        "note": "Re-read step 14 (new) line by line against deploy/system/polkit/50-polaris-jobs.rules (the one new file under deploy/system/**): pattern, user, action, verbs and install path (/etc/polkit-1/rules.d, root:root 0644) match the file; checks A and B use only values the rule and PolkitRuleExecTest cover; every unverified value (versions, etc_t, journal wording, refusal exit code, that systemd passes unit and verb) is marked 'from memory'. Fixed three things found on re-read (step 13 'do not start' now names check B as the one exception; Final check and the dnf-upgrade line now say step 14; check B is run once). Checked the other deploy/system/** files (systemd job unit, nftables, squid, ssh, postgresql, dnf-automatic) are unchanged since the last review, so steps 1 to 13 are unaffected. Updated the 'Not in this step' table: polkit rule is step 14, only the polaris.service restart (T-056) remains."
       },
       "path": "docs/runbook.md",
-      "reviewed_fingerprint": "8577fad9f6e3bfd7",
+      "reviewed_fingerprint": "31c4c06d9989120b",
       "verified_against": {
-        "path:deploy/system/**": "469621f8fe0a8df1"
+        "path:deploy/system/**": "f5dd40cc7304be47"
       }
     },
     "security": {
@@ -111,14 +113,14 @@
       "verified_against": {}
     },
     "security-controls": {
-      "fingerprint": "13d61557ce3b131e",
+      "fingerprint": "d5ee1da62e2f14e8",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-02",
-        "note": "Re-read the whole register after adding two job-unit rows (S2 network; S1 files and rights) and the closing note. Checked each cited test name exists in tests/unit/test_host_config_static.py (JobUnitTest) and test_host_config_parsers.py (SystemdUnitParserTest); every control is marked 'Tested at M0 exit test' and 'Not proven by this PR' where only the real host can prove it; no dependency (hooks, workflows, .claude/settings.json, .gitignore) changed."
+        "note": "Re-read the new polkit row and the closing 'Not proven' paragraph against deploy/system/polkit/50-polaris-jobs.rules, runbook step 14 and ADR 0010. Every test named exists (PolkitRuleStaticTest, PolkitRuleExecTest, HeaderTest). The row is marked Tested at T-057 and the M0 exit test, Not proven by this PR, with the unverified items (engine, RHEL 9 versions, SELinux type, systemd details, stock default) listed. S11 is stated as the who-may-start-units half only. No hook, workflow, .claude/settings.json or .gitignore changed."
       },
       "path": "docs/security/controls.md",
-      "reviewed_fingerprint": "13d61557ce3b131e",
+      "reviewed_fingerprint": "d5ee1da62e2f14e8",
       "verified_against": {
         "path:.claude/settings.json": "4b35b8a2de653af1",
         "path:.github/workflows/**": "e333a833e3b06615",
