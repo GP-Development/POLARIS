@@ -1,9 +1,9 @@
 ---
 id: T-053
 title: "Write the job unit's user, privilege and resource limits"
-status: not_started
+status: in_progress
 priority: P0
-produces: [deploy/system/systemd/polaris-job@.service, tests/unit/test_host_config_static.py, docs/security/controls.md]
+produces: [deploy/system/systemd/polaris-job@.service, tests/unit/test_host_config_static.py, tests/unit/test_host_config_parsers.py, docs/security/controls.md]
 blocked_by: [T-052]
 updated: 2026-12-02
 roadmap: "M0 — Hardening / Egress proxy and job unit"

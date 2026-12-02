@@ -1,7 +1,7 @@
 ---
 id: T-051
 title: "Write the job unit's network isolation settings"
-status: not_started
+status: in_progress
 priority: P0
 produces: [deploy/system/systemd/polaris-job@.service, tests/unit/test_host_config_static.py, docs/runbook.md, docs/security/controls.md]
 blocked_by: [T-029]
