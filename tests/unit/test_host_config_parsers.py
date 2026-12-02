@@ -379,7 +379,7 @@ class PolkitRuleExecTest(_ToolTest):
         self,
         *,
         user: object = "polaris",
-        action: object | None = None,
+        action: object = ACTION,
         unit: object = GOOD_UNIT,
         verb: object = "start",
         throws: bool = False,
@@ -393,9 +393,8 @@ class PolkitRuleExecTest(_ToolTest):
         if verb is not MISSING:
             details["verb"] = verb
         case["details"] = details
-        chosen: object = self.ACTION if action is None else action
-        if chosen is not MISSING:
-            case["id"] = chosen
+        if action is not MISSING:
+            case["id"] = action
         if user is not MISSING:
             case["user"] = user
         if throws:

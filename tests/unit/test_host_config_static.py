@@ -447,7 +447,7 @@ class PolkitRuleStaticTest(unittest.TestCase):
         self.assertIn('action.lookup("verb")', self.code)
         self.assertEqual(self.code.count('"start"'), 1)
         self.assertEqual(self.code.count('"stop"'), 1)
-        verbs = re.findall(r'verb\s*(?:!==|===)\s*"([^"]*)"', self.code)
+        verbs = re.findall(r'(?<!typeof )\bverb\s*(?:!==|===)\s*"([^"]*)"', self.code)
         self.assertEqual(sorted(verbs), ["start", "stop"])
         # Strict comparison only: `==` would coerce types.
         self.assertNotRegex(self.code, r"(?<![!=<>])==(?!=)")
