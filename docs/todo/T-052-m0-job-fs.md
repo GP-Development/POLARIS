@@ -1,7 +1,7 @@
 ---
 id: T-052
 title: "Write the job unit's filesystem sandbox settings"
-status: in_progress
+status: in_review
 priority: P0
 produces: [deploy/system/systemd/polaris-job@.service, tests/unit/test_host_config_static.py, docs/security/controls.md]
 blocked_by: [T-051]

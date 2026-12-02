@@ -33,14 +33,14 @@
       "verified_against": {}
     },
     "data-flow": {
-      "fingerprint": "3e0f295a52325464",
+      "fingerprint": "b527155c82d4b15f",
       "last_review": {
-        "by": "bootstrap",
+        "by": "claude-code",
         "date": "2026-12-02",
-        "note": "registered on creation"
+        "note": "Re-read the whole file after adding the job-unit row to Agent egress (S2), the new Job sandbox (S1) section and deploy/system/systemd/** to governs. Checked against deploy/system/systemd/polaris-job@.service (every value described is in the file), the nftables and squid files (unchanged; the narrow-versus-coarse layer claim matches ADR 0003), and ADR 0009. The new section says plainly that nothing starts the unit yet."
       },
       "path": "docs/architecture/data-flow.md",
-      "reviewed_fingerprint": null,
+      "reviewed_fingerprint": "b527155c82d4b15f",
       "verified_against": {
         "path:deploy/system/nftables/**": "f2be831dc052b5e8",
         "path:deploy/system/squid/**": "a37b98043238eaf1",
@@ -115,10 +115,10 @@
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-02",
-        "note": "Re-read the controls register against .claude/settings.json (deny rules incl. // absolute path and ledger edit/write denial, hooks), .github/workflows/** (docs-check.yml) and scripts/hooks/** (docsync check --staged): added six docsync rows and corrected the permission-rules row; each names its file and test."
+        "note": "Re-read the whole register after adding two job-unit rows (S2 network; S1 files and rights) and the closing note. Checked each cited test name exists in tests/unit/test_host_config_static.py (JobUnitTest) and test_host_config_parsers.py (SystemdUnitParserTest); every control is marked 'Tested at M0 exit test' and 'Not proven by this PR' where only the real host can prove it; no dependency (hooks, workflows, .claude/settings.json, .gitignore) changed."
       },
       "path": "docs/security/controls.md",
-      "reviewed_fingerprint": null,
+      "reviewed_fingerprint": "13d61557ce3b131e",
       "verified_against": {
         "path:.claude/settings.json": "4b35b8a2de653af1",
         "path:.github/workflows/**": "e333a833e3b06615",
