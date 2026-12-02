@@ -32,6 +32,32 @@ Add one row per control as it is built. Keep rows short; link to code and tests.
 | Human-merge only, PR template | S5 | Repo process; ruleset from M0 | Bot PR cannot merge without approval | Repo setup |
 | Roadmap evidence check (process integrity; not one of S1–S12) | none; supports S5 review by keeping progress claims honest | `scripts/check_roadmap.py`, run by `scripts/hooks/pre-commit` and `.github/workflows/roadmap-check.yml`; read-only, no code execution, path containment | `tests/unit/test_check_roadmap.py`: `..`, absolute path and symlink escape rejected | Process step, ADR 0001 |
 
+### Host hardening (M0 step 1: `docs/runbook.md`, "Host hardening (M0)")
+
+Applied by the owner, by hand, as admin. **Status key.** *Static* means CI checks the
+file or runbook text. *Parsers* means CI runs the real `nft`, `squid`, `sshd` and
+PostgreSQL on the file (`tests/unit/test_host_config_parsers.py`; CI sets
+`POLARIS_REQUIRE_PARSERS=1` so a skip fails). *Tested at M0 exit test* means it can only be
+proven on the real host and is **not yet proven**; it is not passing until
+`tests/invariants/m0.sh` runs and the owner has traced a task. All files below are in
+`deploy/system/` (privileged). Test files are in `tests/unit/`.
+
+| Control | Invariant(s) | Enforced by (file or setting) | Test | Added in |
+| --- | --- | --- | --- | --- |
+| Separate accounts and folder modes: `claude-svc` is only in `polaris-job`, cannot enter `/etc/polaris`; secrets folder 0700 `polaris`, empty | S1 | Runbook steps 5 and 6 (commands only; ADR 0002) | Static: `test_runbook_structure.py` (`test_service_accounts_have_no_login…`, `test_folder_modes_match_the_decisions`). **Tested at M0 exit test** (read `/etc/polaris/secrets/*` as `claude-svc` in a job unit) | M0 step 1 |
+| PostgreSQL on the Unix socket only; peer map `polaris`→`polaris_rw`; one login role, no extra rights | Supports S1 (not a numbered invariant) | `postgresql/polaris.conf`, `pg_hba.conf`, `pg_ident.conf`, `01-create-role.sql`; runbook step 7 | Static + Parsers: `test_host_config_static.py::PostgresqlTest`, `test_host_config_parsers.py::PostgresqlParserTest` (real server loads the files with no errors; role has no extra rights) | M0 step 1 |
+| Squid egress proxy: `CONNECT` to 443 only, three exact domains, no IP literals, deny and log the rest, runs as `polaris-proxy` | S2 | `squid/squid.conf`, `squid/squid.service.d/10-polaris-proxy.conf`; runbook step 8 | Static + Parsers: `SquidTest`; `SquidParserTest` starts a real Squid and checks 403 for other hosts, ports, IPs, sub-domains, plain HTTP, and the denials in the log. **Tested at M0 exit test** on the real host (SELinux, UIDs, real network) | M0 step 1 |
+| nftables egress rule: `claude-svc` may reach only `127.0.0.1:3128`; all else dropped, own table, never flushes the rule set | S2 | `nftables/polaris-egress.nft`, `nftables/polaris-egress.service`; runbook step 10 (ADR 0003) | Static + Parsers: `NftablesTest`; `NftablesParserTest` (`nft -c -f`). **Tested at M0 exit test** (from a job unit, a non-allowlisted host and a raw IP fail) | M0 step 1 |
+| Host firewall: inbound 22 only, applied at runtime first | S9 | firewalld settings; runbook step 9 (commands only) | Static: `test_firewall_changes_runtime_first_then_makes_permanent`. **Tested at M0 exit test** (external port scan shows only 22/tcp) | M0 step 1 |
+| SSH hardening: key-only, no root, no forwarding, `AllowUsers` admin and ops-agent | Supports S9 (not a numbered invariant) | `ssh/00-polaris-hardening.conf`, `ssh/10-polaris-allowusers.conf.template`; runbook step 12 (ADR 0005) | Static + Parsers: `SshdTest`; `SshdParserTest` (`sshd -t`, `sshd -T` values, a later cloud-image style file loses). Host check: `sshd -T` and second-session test in the runbook | M0 step 1 |
+| ops-agent key: `restrict,pty`, root-owned file and folders, in no other `authorized_keys`, separate from the admin key | S11 (login half only; sudoers and `agent-ops` are a later M0 step) | `ssh/ops-agent-authorized_keys.template`; runbook step 11 | Static: `SshdTest.test_ops_agent_key_line_is_restricted_and_a_placeholder`, `test_distinct_admin_and_ops_keys_are_required`. **Tested at M0 exit test** (`sudo -l` lists only the verbs) | M0 step 1 |
+| Updates by hand between tasks; `dnf-automatic` timers masked; dormant settings download only | None (patching hygiene; supports S9) | `dnf-automatic/automatic.conf`; runbook step 4 (ADR 0004) | Static: `DnfAutomaticTest`, `test_updates_are_manual_and_the_timer_is_masked`. A manual process is not enforced by any test; accepted risk in ADR 0004 and a required follow-up (idle-gated updates) | M0 step 1 |
+| SELinux stays enforcing | Supports S1, S2, S11 | Runbook "Before you start"; no step changes it | Static: `test_selinux_stays_enforcing` (no instruction to disable it); `ausearch` checks in steps 7 and 8 | M0 step 1 |
+| Host runbook is provider-neutral, copies reviewed files, holds no identifying data | S12 | `docs/runbook.md`; `scripts/hooks/pre-commit` | `test_no_identifying_data.py` (IPs, emails, cloud IDs, SSH keys, tokens), `test_runbook_structure.py::test_the_runbook_is_provider_neutral` and `test_config_is_copied_from_the_repo_never_pasted_inline` | M0 step 1 |
+
+Not proven by this step, and so not claimed: S1, S2, S9 and S11 on a real host. They are
+"tested at M0 exit test". S7 is not touched by this step.
+
 Note: Claude Code permission rules and `CLAUDE.md` reduce mistakes. They are not the
 security boundary. The boundaries are Unix users, systemd limits, the egress proxy,
 GitHub permissions and the checks above.
