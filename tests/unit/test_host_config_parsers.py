@@ -128,6 +128,34 @@ class SystemdUnitParserTest(_ToolTest):
         self.assertEqual(result.returncode, 0, output)
         self.assertEqual(output, "", "verify must print no warning: " + output)
 
+    def test_the_template_instantiates_for_a_normal_job_id(self) -> None:
+        # The runbook checks `polaris-job@test.service`. This proves %i expands to a
+        # path systemd accepts for an ordinary job ID. (Odd instance names such as '..'
+        # are the orchestrator's to refuse, M1 step 5; see ADR 0009.)
+        analyze = self.need(_find("systemd-analyze"), "systemd-analyze")
+        folder = self.tmp()
+        shutil.copy(
+            SYSTEM / "systemd" / "polaris-job@.service",
+            folder / "polaris-job@.service",
+        )
+        result = subprocess.run(
+            [
+                analyze,
+                "verify",
+                "--man=no",
+                "--generators=no",
+                "polaris-job@test.service",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+            env={**os.environ, "SYSTEMD_UNIT_PATH": f"{folder}:"},
+        )
+        output = (result.stdout + result.stderr).strip()
+        self.assertEqual(result.returncode, 0, output)
+        self.assertEqual(output, "", "verify must print no warning: " + output)
+
     def test_verify_really_rejects_a_misspelt_security_setting(self) -> None:
         # Guards the guard: if verify stopped reporting unknown keys, the test above
         # would pass on a unit whose sandbox lines were all typos.
