@@ -59,6 +59,7 @@ class HeaderTest(unittest.TestCase):
         ("nftables/polaris-egress.service", "#"),
         ("squid/squid.conf", "#"),
         ("squid/squid.service.d/10-polaris-proxy.conf", "#"),
+        ("systemd/polaris-job@.service", "#"),
         ("postgresql/polaris.conf", "#"),
         ("postgresql/pg_hba.conf", "#"),
         ("postgresql/pg_ident.conf", "#"),
@@ -227,6 +228,168 @@ class NftablesTest(unittest.TestCase):
             unit,
             "rules must exist before the network is up",
         )
+
+
+def _unit_settings(rel: str) -> list[tuple[str, str, str]]:
+    """(section, key, value) for every setting in a systemd unit file, in file order.
+
+    systemd treats a line that starts with `#` or `;` as a comment and does NOT support
+    comments after a value, so only whole-line comments are skipped here. A trailing
+    `# note` after a value would become part of the value, and this reads it that way.
+    """
+    out: list[tuple[str, str, str]] = []
+    section = ""
+    for raw in _read(rel).splitlines():
+        line = raw.strip()
+        if not line or line[0] in "#;":
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1]
+            continue
+        key, sep, value = line.partition("=")
+        assert sep, f"not a setting in {rel}: {line!r}"
+        out.append((section, key.strip(), value.strip()))
+    return out
+
+
+class JobUnitTest(unittest.TestCase):
+    """S1 + S2: the sandbox every agent job runs in (polaris-job@.service).
+
+    Static shape only: the file says what the roadmap says, once, with nothing added.
+    It does NOT prove a job cannot read /etc/polaris/secrets or reach a blocked host;
+    that is the M0 exit test on the real host (tests/invariants/m0.sh).
+    """
+
+    REL = "systemd/polaris-job@.service"
+    JOB_DIR = "/srv/polaris/jobs/%i"
+    CLAUDE_DIR = "/var/lib/claude-svc/.claude"
+
+    # Every setting the unit may contain. Anything else is a review event: a new line
+    # here (extra hardening, a new path, a new user) must be a deliberate change to
+    # this table, in the same PR, with the owner's approval.
+    EXPECTED_SERVICE: ClassVar[dict[str, str]] = {
+        "ExecStart": "/usr/bin/true",  # placeholder until M1 step 5 (the job runner)
+        "User": "claude-svc",
+        "Environment": "HTTPS_PROXY=http://127.0.0.1:3128",
+        "IPAddressDeny": "any",
+        "IPAddressAllow": "localhost",
+        "ProtectSystem": "strict",
+        "PrivateTmp": "yes",
+        "ReadWritePaths": f"{JOB_DIR} {CLAUDE_DIR}",
+        "InaccessiblePaths": "/etc/polaris",
+        "NoNewPrivileges": "yes",
+        "CapabilityBoundingSet": "",
+        "AmbientCapabilities": "",
+        "MemoryMax": "1.5G",
+        "RuntimeMaxSec": "3600",
+    }
+
+    def setUp(self) -> None:
+        self.settings = _unit_settings(self.REL)
+        self.service = [(k, v) for s, k, v in self.settings if s == "Service"]
+
+    def _values(self, key: str) -> list[str]:
+        return [v for k, v in self.service if k == key]
+
+    def test_every_value_is_exactly_what_the_roadmap_says(self) -> None:
+        # S1 and S2. One line per key: systemd lets a later line override an earlier
+        # one, so a duplicate would silently win over the value checked here.
+        for key, want in self.EXPECTED_SERVICE.items():
+            with self.subTest(key=key):
+                self.assertEqual(self._values(key), [want])
+
+    def test_nothing_else_is_set_and_no_install_section(self) -> None:
+        # Nothing is added unasked (no ProtectHome, SystemCallFilter, ... yet), and the
+        # unit is never "enabled": polaris starts it by name, through polkit.
+        self.assertEqual(
+            sorted({k for k, _ in self.service}), sorted(self.EXPECTED_SERVICE)
+        )
+        self.assertEqual(
+            [(s, k) for s, k, _ in self.settings if s != "Service"],
+            [("Unit", "Description")],
+        )
+        self.assertNotIn("[Install]", _read(self.REL))
+
+    def test_network_is_localhost_only_and_uses_the_proxy(self) -> None:
+        # S2. The unit is the coarse layer: all of localhost. The narrow layer (only
+        # 127.0.0.1:3128) is the nftables rule. "localhost" also covers the DNS stub,
+        # so this setting alone does not close a DNS channel (ADR 0009, ADR 0003).
+        self.assertEqual(self._values("IPAddressDeny"), ["any"])
+        self.assertEqual(self._values("IPAddressAllow"), ["localhost"])
+        self.assertEqual(
+            self._values("Environment"), ["HTTPS_PROXY=http://127.0.0.1:3128"]
+        )
+        # The proxy address is the one Squid listens on (kept in step with SquidTest).
+        self.assertIn("http_port 127.0.0.1:3128", _active("squid/squid.conf"))
+
+    def test_filesystem_is_read_only_except_the_job_folder_and_claude_dir(self) -> None:
+        # S1. Exactly two writable paths. No root, no parent folder, no '-' prefix:
+        # a missing folder must stop the unit, not start it with less than expected.
+        self.assertEqual(self._values("ProtectSystem"), ["strict"])
+        self.assertEqual(self._values("PrivateTmp"), ["yes"])
+        paths = self._values("ReadWritePaths")
+        self.assertEqual(len(paths), 1)
+        self.assertEqual(paths[0].split(), [self.JOB_DIR, self.CLAUDE_DIR])
+        for path in paths[0].split():
+            self.assertFalse(path.startswith(("-", "+", "!")), path)
+        self.assertEqual(self._values("InaccessiblePaths"), ["/etc/polaris"])
+        # %h would be /root in a system unit (the manager's home), not claude-svc's.
+        for _, _, value in self.settings:
+            self.assertNotIn("%h", value)
+            self.assertNotIn("%u", value)
+
+    def test_runs_as_claude_svc_with_no_extra_rights(self) -> None:
+        # S1. No groups added (polaris, polaris-read), no dynamic user, no `+` prefix
+        # on a command (it would run outside the sandbox with full privileges).
+        self.assertEqual(self._values("User"), ["claude-svc"])
+        self.assertEqual(self._values("NoNewPrivileges"), ["yes"])
+        keys = {k for _, k, _ in self.settings}
+        for forbidden in (
+            "Group",
+            "SupplementaryGroups",
+            "DynamicUser",
+            "PermissionsStartOnly",
+            "ExecStartPre",
+            "ExecStartPost",
+            "ExecStop",
+            "EnvironmentFile",
+        ):
+            self.assertNotIn(forbidden, keys)
+        for command in self._values("ExecStart"):
+            self.assertFalse(command.startswith(("+", "!", "@", "-", ":")), command)
+
+    def test_capability_set_is_empty_and_nothing_adds_to_it(self) -> None:
+        # S1. An empty assignment means "the empty set" in systemd. A later
+        # `CapabilityBoundingSet=CAP_X` line would add power back, so each key must
+        # appear exactly once, and empty.
+        for key in ("CapabilityBoundingSet", "AmbientCapabilities"):
+            with self.subTest(key=key):
+                self.assertEqual(self._values(key), [""])
+
+    def test_resource_limits(self) -> None:
+        # S1 (containment). A runaway job is bounded in memory and in time.
+        self.assertEqual(self._values("MemoryMax"), ["1.5G"])
+        self.assertEqual(self._values("RuntimeMaxSec"), ["3600"])
+
+    def test_execstart_is_a_flagged_placeholder(self) -> None:
+        # The real job runner is M1 step 5. Until then the unit does nothing, and the
+        # header says so, so replacing it is visible in review.
+        self.assertEqual(self._values("ExecStart"), ["/usr/bin/true"])
+        header = _header_comment(self.REL)
+        self.assertRegex(header, r"(?i)placeholder")
+        self.assertRegex(header, r"M1")
+
+    def test_header_names_both_invariants(self) -> None:
+        header = _header_comment(self.REL)
+        self.assertRegex(header, r"\bS1\b")
+        self.assertRegex(header, r"\bS2\b")
+        self.assertIn("[privileged file]", header)
+
+    def test_no_secret_path_or_credential_in_the_unit(self) -> None:
+        # The job holds no secret (S1) and no secret is passed through the unit.
+        for _, key, value in self.settings:
+            self.assertNotIn("secrets", value, key)
+            self.assertNotRegex(value, r"(?i)token|password|sk-ant-|ghp_", key)
 
 
 class SshdTest(unittest.TestCase):

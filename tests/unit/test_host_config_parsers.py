@@ -103,6 +103,46 @@ class NftablesParserTest(_ToolTest):
         self.assertEqual(result.returncode, 0, result.stderr)
 
 
+class SystemdUnitParserTest(_ToolTest):
+    """S1 + S2: systemd itself accepts the job unit, and nothing in it is silently dropped.
+
+    `systemd-analyze verify` is read-only. It loads the file, reports unknown keys,
+    bad values and missing executables, and starts nothing. A setting that systemd does
+    not understand would be ignored at run time, which for a sandbox means "not
+    enforced"; this is the test that catches a typo in a security setting.
+    """
+
+    def _verify(self, source: Path, name: str) -> subprocess.CompletedProcess[str]:
+        analyze = self.need(_find("systemd-analyze"), "systemd-analyze")
+        unit = self.tmp() / name
+        unit.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+        # --man=no and --generators=no: no man-page lookups, no generator runs, so the
+        # result depends only on the file.
+        return _run([analyze, "verify", "--man=no", "--generators=no", str(unit)])
+
+    def test_systemd_analyze_verify_accepts_the_job_unit(self) -> None:
+        result = self._verify(
+            SYSTEM / "systemd" / "polaris-job@.service", "polaris-job@.service"
+        )
+        output = (result.stdout + result.stderr).strip()
+        self.assertEqual(result.returncode, 0, output)
+        self.assertEqual(output, "", "verify must print no warning: " + output)
+
+    def test_verify_really_rejects_a_misspelt_security_setting(self) -> None:
+        # Guards the guard: if verify stopped reporting unknown keys, the test above
+        # would pass on a unit whose sandbox lines were all typos.
+        analyze = self.need(_find("systemd-analyze"), "systemd-analyze")
+        text = (SYSTEM / "systemd" / "polaris-job@.service").read_text(encoding="utf-8")
+        broken = text.replace("ProtectSystem=strict", "ProtectSistem=strict")
+        self.assertNotEqual(broken, text)
+        unit = self.tmp() / "polaris-job@.service"
+        unit.write_text(broken, encoding="utf-8")
+        result = _run([analyze, "verify", "--man=no", "--generators=no", str(unit)])
+        self.assertRegex(
+            result.stdout + result.stderr, r"(?i)unknown (key|assignment)|ProtectSistem"
+        )
+
+
 class SshdParserTest(_ToolTest):
     def _render(self) -> tuple[str, Path]:
         sshd = self.need(_find("sshd"), "sshd", root=True)
