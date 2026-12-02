@@ -1,0 +1,61 @@
+name: host-config-check
+
+# Runs the real parsers on the privileged config files in deploy/system/ (S2, S9
+# support, S1 support): nft, squid (also started for real, to check its 403 answers),
+# sshd and a throwaway PostgreSQL 16 cluster. Also runs the static and runbook tests.
+# Fictional fixtures only. Read-only token, no secrets, no third-party actions.
+#
+# KNOWN GAP (see ADR 0003/0005 and the PR): this runs on the pinned ubuntu-24.04 runner
+# with that distro's packages. The target host is RHEL-compatible 9, which ships older
+# Squid (5.x) and OpenSSH (8.x). A job in a RHEL-9-compatible container, pinned by image
+# digest, would match the host better. The digest must come from the owner; none is
+# invented here. Until then these parsers prove the files are valid and behave as written
+# on current versions, not on the exact host versions.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: host-config-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host-config-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Fetch this commit (built-in read-only token, no persisted credentials)
+        env:
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          auth="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
+          echo "::add-mask::${auth}"
+          git init -q .
+          git -c credential.helper= \
+            -c "http.extraheader=Authorization: Basic ${auth}" \
+            fetch -q --depth 1 "https://github.com/${REPO}" "${SHA}"
+          git checkout -q FETCH_HEAD
+      - name: Install the parsers (distro packages only; no daemon is left running)
+        run: |
+          set -euo pipefail
+          # Stop apt from starting squid, sshd or postgres: the tests start their own.
+          printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d >/dev/null
+          sudo chmod 0755 /usr/sbin/policy-rc.d
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            squid openssh-server postgresql-16 nftables
+          # The user the nftables rule names, so nft parses the file exactly as written.
+          sudo useradd --system --no-create-home --shell /usr/sbin/nologin claude-svc
+      - name: Static, runbook and parser tests (a skipped parser is a failure)
+        run: |
+          set -euo pipefail
+          sudo env POLARIS_REQUIRE_PARSERS=1 PYTHONDONTWRITEBYTECODE=1 \
+            python3 -m unittest discover -v tests/unit -p 'test_*.py'

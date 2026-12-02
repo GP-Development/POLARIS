@@ -1,0 +1,10 @@
+# POLARIS host hardening: who may log in over SSH at all.   [privileged file]
+# Template for /etc/ssh/sshd_config.d/10-polaris-allowusers.conf. The runbook (step 12)
+# replaces @ADMIN_USER@ with the account you are logged in as (`id -un`), so the real
+# admin name is never written into this repo (S12).
+#
+# Serves: S9 (supporting) and S11. Only the admin account and ops-agent can start an SSH
+# session. The service accounts (polaris, claude-svc, polaris-proxy) and root cannot,
+# even if someone later adds a key to one of them by mistake.
+# AllowUsers lines add up across files, so this does not clash with the 00- file.
+AllowUsers @ADMIN_USER@ ops-agent

@@ -1,0 +1,25 @@
+# POLARIS egress rule loader.   [privileged file]
+# Installed to /etc/systemd/system/polaris-egress.service by docs/runbook.md,
+# "Host hardening (M0)", step 10. Loads the rules in /etc/nftables/polaris-egress.nft
+# at every boot, before the network comes up.
+#
+# Serves: S2 (the agent reaches only allowlisted hosts), by making sure the egress rule
+# exists after a reboot. A rule that vanishes on reboot is no control at all.
+#
+# Why a small unit of our own and not the distro nftables.service: that service runs
+# `nft flush ruleset` when it stops, which would wipe firewalld's inbound rules too.
+# This unit only ever deletes its own table (ADR 0003).
+[Unit]
+Description=POLARIS egress rule (claude-svc may reach only the local proxy)
+Wants=network-pre.target
+Before=network-pre.target
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/nftables/polaris-egress.nft
+ExecStop=/usr/sbin/nft delete table inet polaris_egress
+
+[Install]
+WantedBy=multi-user.target
