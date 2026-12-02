@@ -28,7 +28,9 @@ Add one row per control as it is built. Keep rows short; link to code and tests.
 | Control | Invariant(s) | Enforced by (file or setting) | Test | Added in |
 | --- | --- | --- | --- | --- |
 | Pre-commit identity check | S12 | `scripts/hooks/pre-commit` + local denylist outside the repo | Commit a fixture email; the commit is blocked | Repo setup |
-| Claude Code permission rules | S1, S12 (defence in depth) | `.claude/settings.json` | Ask Claude Code to read `~/.ssh`; it is refused | Repo setup |
+| Claude Code permission rules | S1, S12 (defence in depth) | `.claude/settings.json`: deny reading `~/.ssh`, `/etc/polaris/secrets`, `.env*`; deny force-push and `--no-verify` | Static: `tests/unit/test_repo_hygiene.py::ClaudeSettingsTest` (file parses, every deny rule present, no other keys). Behaviour (ask Claude Code to read `~/.ssh`; it is refused) is a manual check, not yet automated. | Repo setup; file added in the docs-hygiene step |
+| Secrets-shaped files stay untracked | S12, secrets handling | `.gitignore` (`.env`, `.env.*`, `!.env.example`, `denylist.txt`) | `tests/unit/test_repo_hygiene.py::GitignoreTest` (lines present; no tracked env file except the example) | Docs-hygiene step |
+| Cited files must exist | Process integrity; supports honest controls | `tests/unit/test_repo_hygiene.py::CitedPathsExistTest` over `CLAUDE.md` and this file; explicit `PLANNED` list for files cited before they exist | The test itself; `PlannedPathsTest` fails when a planned file appears, so the list cannot go stale | Docs-hygiene step |
 | Human-merge only, PR template | S5 | Repo process; ruleset from M0 | Bot PR cannot merge without approval | Repo setup |
 | Roadmap evidence check (process integrity; not one of S1–S12) | none; supports S5 review by keeping progress claims honest | `scripts/check_roadmap.py`, run by `scripts/hooks/pre-commit` and `.github/workflows/roadmap-check.yml`; read-only, no code execution, path containment | `tests/unit/test_check_roadmap.py`: `..`, absolute path and symlink escape rejected | Process step, ADR 0001 |
 
