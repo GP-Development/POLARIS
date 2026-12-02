@@ -7,7 +7,8 @@
     "0005",
     "0006",
     "0007",
-    "0008"
+    "0008",
+    "0009"
   ],
   "adrs": {
     "0001": "77eb3150bf8d72c8",
@@ -32,7 +33,7 @@
       "verified_against": {}
     },
     "data-flow": {
-      "fingerprint": "50c4725a07772c19",
+      "fingerprint": "3e0f295a52325464",
       "last_review": {
         "by": "bootstrap",
         "date": "2026-12-02",
@@ -42,7 +43,8 @@
       "reviewed_fingerprint": null,
       "verified_against": {
         "path:deploy/system/nftables/**": "f2be831dc052b5e8",
-        "path:deploy/system/squid/**": "a37b98043238eaf1"
+        "path:deploy/system/squid/**": "a37b98043238eaf1",
+        "path:deploy/system/systemd/**": "f98e98a36e0b0a09"
       }
     },
     "documentation-system": {
@@ -85,16 +87,16 @@
       "verified_against": {}
     },
     "runbook": {
-      "fingerprint": "357b427ebb777255",
+      "fingerprint": "8577fad9f6e3bfd7",
       "last_review": {
-        "by": "bootstrap",
+        "by": "claude-code",
         "date": "2026-12-02",
-        "note": "registered on creation"
+        "note": "Re-read the whole of step 13 and each edited passage (intro paragraph, step 4 and Final check step counts, step 12 first paragraph, Not-in-this-step row) against deploy/system/** (stale dependency path:deploy/system/**; the only new file is systemd/polaris-job@.service). Checked: installed path and mode, the claude-svc home /var/lib/claude-svc from step 5 and the jobs folder mode from step 6 match the unit; every setting named in the prose is in the file; the Verify block was run offline against the file and its output matches the Expected block (5.9 MEDIUM is the systemd 255 offline score, stated as informational). Not checked: behaviour on a real RHEL 9 host (older systemd, SELinux), which is the owner's step and the M0 exit test."
       },
       "path": "docs/runbook.md",
-      "reviewed_fingerprint": null,
+      "reviewed_fingerprint": "8577fad9f6e3bfd7",
       "verified_against": {
-        "path:deploy/system/**": "b7e08e57d61397ec"
+        "path:deploy/system/**": "469621f8fe0a8df1"
       }
     },
     "security": {
@@ -109,7 +111,7 @@
       "verified_against": {}
     },
     "security-controls": {
-      "fingerprint": "09371d03bde17f5c",
+      "fingerprint": "13d61557ce3b131e",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-02",
