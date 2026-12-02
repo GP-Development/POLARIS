@@ -1,0 +1,979 @@
+# POLARIS runbook
+
+How to build, operate and recover the POLARIS host. It is written for a person who types
+the commands. Sections are added as the build steps land.
+
+## Host hardening (M0)
+
+This section covers the Stage P host checks and the first part of M0 in
+`docs/plan/roadmap.md`: users, folders, SSH, firewall, automatic-update policy,
+PostgreSQL, the egress proxy and the egress firewall rule. It works on any provider. It
+contains nothing about one provider.
+
+You do every step yourself, as **admin**, over SSH. An agent never holds a sudo shell on
+the host (`docs/process/session-loop.md`). The config files that these steps install are
+in `deploy/system/` and were reviewed in a pull request. You copy them. You do not type
+or paste config by hand, so what you run is what was reviewed.
+
+### Before you start
+
+**Target.** A RHEL-compatible 9 host (RHEL, Rocky Linux or AlmaLinux), freshly built, with
+one admin account that you reach by SSH key. Why this choice: ADR 0002. SELinux must be
+`Enforcing`. This runbook never turns it off or to permissive mode. If a step is blocked
+by SELinux, stop and read the denial (`sudo ausearch -m avc -ts boot`). Do not work
+around it.
+
+**Fictional values.** This page uses made-up names. Replace them with your own when you
+type, and never write your real values into this repository (invariant S12).
+
+| Written here | Means |
+| --- | --- |
+| `example-host` | the name or address you use to reach the host |
+| `admin` | the admin account you log in as |
+| `owner@example.com` | a label for your key (the comment on the key file) |
+| `<admin-public-key>` | the whole public key line of the admin key pair |
+| `<owner-public-key>` | the whole public key line of the ops-agent key pair |
+| `example-project` | a project POLARIS will manage later (not used in M0) |
+
+**Requirements you meet with your provider.** The runbook only states what is needed.
+Do this with your provider, using its own tools:
+
+- The cloud firewall (the provider's network rules for the host) allows inbound 22 only.
+- You can take a snapshot or image of the boot disk, and you can restore from it.
+- You can reach the host if SSH breaks (a console or a rescue mode). Try it once before
+  step 12. If you cannot, do not do step 12.
+- Backup credentials (used from a later milestone) can create objects but not read or
+  delete them. Nothing in M0 needs them yet.
+
+**Secrets.** M0 creates no secret and no secret file. Later, secrets are files in
+`/etc/polaris/secrets`, never in environment variables, shell history or chat.
+
+**Two keys, never one.** Make two key pairs on your own computer: one for the admin
+account (step 3) and a separate one for ops-agent (step 11). Never reuse the admin key
+for ops-agent. Only the public halves go to the host. A private key never leaves your
+computer.
+
+**Copy the reviewed files to the host.** On your computer, from the root of your checkout
+of this repository, make a checksum list, copy the folder and the list, then check them
+on the host. A mismatch means a file changed on the way. Stop and find out why.
+
+```bash
+( cd deploy/system && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum ) > polaris-system.sha256
+ssh admin@example-host 'mkdir -p ~/polaris-deploy'
+scp -r deploy/system admin@example-host:polaris-deploy/
+scp polaris-system.sha256 admin@example-host:polaris-deploy/
+```
+
+On the host, in every new session, set the folder name once, then check:
+
+```bash
+D="$HOME/polaris-deploy/system"
+( cd "$D" && sha256sum -c ../polaris-system.sha256 )
+getenforce
+```
+
+Every file should say `OK`, and `getenforce` should print `Enforcing`.
+
+**How to use each step.** Read the whole step first. Run the commands. Run the Verify
+commands and compare with the Expected output. If it differs, stop. Do not go on to the
+next step until it matches. Steps marked STOP AND CHECK can lock you out, so keep a
+second session open.
+
+### Step 1 — Take a snapshot of the clean boot disk (Stage P)
+
+**What and why**
+
+A snapshot is a copy of the boot disk that you can go back to. Take it now, on the clean
+host, before you change anything. It protects you from your own mistakes: if a later step
+locks you out or breaks the host, you restore this copy instead of rebuilding. Without it,
+a bad firewall rule or SSH change could mean starting over.
+
+Name it so you can find it, for example `example-host-clean-boot`. The first `dnf upgrade`
+(step 4) is the first change, so the snapshot must be done before it.
+
+**Commands (run as admin)**
+
+Do this with your provider: use its snapshot or image feature on the boot disk. There is
+nothing to install on the host. Record what you snapshotted:
+
+```bash
+hostnamectl --static
+. /etc/os-release && echo "$PRETTY_NAME"
+date -u +%Y-%m-%dT%H:%MZ
+```
+
+**Verify**
+
+Check in your provider's tools that the snapshot shows as available, not still creating.
+Then confirm the host really is clean, so the snapshot is a true "before" copy. None of
+the four POLARIS users may exist yet:
+
+```bash
+getent passwd polaris claude-svc ops-agent polaris-proxy; echo "exit=$?"
+```
+
+**Expected output**
+
+```text
+exit=2
+```
+
+Exit code 2 means none of the names was found. If you see any user, the host is not
+clean. Take the snapshot of a clean host instead.
+
+**Undo**
+
+Delete the snapshot with your provider. Nothing changed on the host.
+
+### Step 2 — Check cgroup v2 (Stage P)
+
+**What and why**
+
+Linux control groups limit how much memory and time a job may use. The job unit built in
+a later step relies on version 2 of them (`MemoryMax`, `RuntimeMaxSec`). If the host runs
+version 1, those limits would not work as designed and a runaway job could use the whole
+machine. This check only reads. It changes nothing.
+
+**Commands (run as admin)**
+
+```bash
+grep cgroup /proc/mounts
+```
+
+**Verify**
+
+```bash
+stat -fc %T /sys/fs/cgroup
+```
+
+**Expected output**
+
+```text
+cgroup2fs
+```
+
+If you see `tmpfs`, the host uses version 1. Stop. Do not continue until the host runs
+version 2 (RHEL-compatible 9 does by default, so this means something is different about
+your image). Ask before you go on.
+
+**Undo**
+
+Nothing to undo. This step only reads.
+
+### Step 3 — Prove the admin path and add a separate admin key
+
+**What and why**
+
+Every later step can break SSH. Before any of them, prove that you can get in by two
+independent routes and that admin can use `sudo`. You add a second key to the admin
+account, a key pair made only for admin. The key you were given when the host was built
+stays in place, so you always have the old way in.
+
+The admin account keeps whatever `sudo` setting the image shipped. This step does not
+change it (ADR 0002). Passworded `sudo` is a possible later hardening.
+
+**STOP AND CHECK**
+
+Do not continue until a second session, opened from a new terminal on your computer,
+logs in with the new admin key. Leave your first session open the whole time.
+
+**Commands (run as admin)**
+
+On your computer (not on the host), make the admin key pair. Give it a passphrase:
+
+```bash
+ssh-keygen -t ed25519 -a 64 -f ~/.ssh/example-host-admin -C owner@example.com
+```
+
+Print the public half (the file ending in `.pub`) and copy that one line. Never copy the
+file without `.pub`:
+
+```bash
+cat ~/.ssh/example-host-admin.pub
+```
+
+On the host, in your existing session, add that line. Put it between the quotes where
+`<admin-public-key>` is:
+
+```bash
+mkdir -p ~/.ssh && chmod 0700 ~/.ssh
+printf '%s\n' '<admin-public-key>' >> ~/.ssh/authorized_keys
+chmod 0600 ~/.ssh/authorized_keys
+sudo restorecon -Rv "$HOME/.ssh"
+sudo true && echo sudo-ok
+```
+
+**Verify**
+
+From a new terminal on your computer, with the first session still open:
+
+```bash
+ssh -i ~/.ssh/example-host-admin -o IdentitiesOnly=yes admin@example-host 'echo admin-path-ok; id -un'
+```
+
+**Expected output**
+
+```text
+admin-path-ok
+admin
+```
+
+The first session printed `sudo-ok` earlier (it may have asked for a password first,
+depending on your image).
+
+**Undo**
+
+Remove only the line you added. Replace `KEYDATA` with the long middle part of the new
+key. Your original key is not touched:
+
+```bash
+sed -i '/KEYDATA/d' ~/.ssh/authorized_keys
+```
+
+### Step 4 — Update the system by hand and keep the update timers masked
+
+**What and why**
+
+Updates close known holes. POLARIS runs jobs, and an update that restarts a service in
+the middle of a job could break the job or weaken a control. Nothing at M0 knows whether a
+job is running. So you run updates yourself, between tasks, and the automatic timers stay
+off. You chose to take all updates, not only security ones, including the proxy, SSH,
+firewall and database packages (ADR 0004). That means any update can change the cage, so
+you re-check after each one.
+
+The `dnf-automatic` package is installed only so its reviewed settings file is in place
+for later. Its timers are **masked**, which means systemd refuses to start them, even by
+accident. The file says `apply_updates = no`, so even if a timer were unmasked by habit it
+would only download.
+
+Required follow-up (ADR 0004): build an update that runs on its own only while no job is
+running, then unmask a timer. Until it exists, updates are your job.
+
+Before the first upgrade, the clean snapshot from step 1 must exist. After the first
+successful update, take a fresh snapshot, and check once a month that you still can.
+
+**Commands (run as admin)**
+
+Check that no job is running. It must print `0`:
+
+```bash
+systemctl list-units --no-legend 'polaris-job@*' | wc -l
+```
+
+Then update and set up the dormant settings:
+
+```bash
+sudo dnf -y upgrade
+sudo dnf -y install dnf-automatic dnf-utils
+sudo install -o root -g root -m 0644 "$D/dnf-automatic/automatic.conf" /etc/dnf/automatic.conf
+sudo systemctl mask dnf-automatic.timer dnf-automatic-install.timer dnf-automatic-download.timer dnf-automatic-notifyonly.timer
+sudo needs-restarting -r
+```
+
+If the last command says a reboot is needed, reboot now, before any hardening, then log
+in again with the admin key from step 3 and set `D` again.
+
+After every future `dnf upgrade`: run again the Verify commands of steps 7 to 12.
+
+**Verify**
+
+```bash
+systemctl is-enabled dnf-automatic.timer dnf-automatic-install.timer dnf-automatic-download.timer dnf-automatic-notifyonly.timer
+grep -E '^(upgrade_type|apply_updates|reboot)' /etc/dnf/automatic.conf
+```
+
+**Expected output**
+
+```text
+masked
+masked
+masked
+masked
+upgrade_type = default
+apply_updates = no
+reboot = never
+```
+
+**Undo**
+
+You cannot undo an upgrade except by restoring the snapshot. To undo the rest:
+
+```bash
+sudo systemctl unmask dnf-automatic.timer dnf-automatic-install.timer dnf-automatic-download.timer dnf-automatic-notifyonly.timer
+sudo dnf -y remove dnf-automatic
+```
+
+### Step 5 — Create users and groups
+
+**What and why**
+
+POLARIS splits its work across separate accounts so that a mistake or attack in one cannot
+use the rights of another. The accounts:
+
+- `polaris` runs the orchestrator. No login shell.
+- `claude-svc` runs the coding agent's jobs. No login shell. It is in group `polaris-job`
+  only. It is **not** in `polaris`, so it cannot read what `polaris` owns (invariant S1).
+- `polaris-proxy` runs the egress proxy. No login shell.
+- `ops-agent` is the account the ops agent logs into. It has a login shell, because a
+  terminal needs one, but its password is locked, so a key is the only way in.
+
+Groups: `polaris-read` (will read the mirrors; empty for now, ADR 0002) and `polaris-job`
+(holds `claude-svc`; reads each job's `in/` folder later). Without this split, the agent
+would run as the same user that holds the secrets.
+
+**Commands (run as admin)**
+
+```bash
+sudo groupadd --system polaris-read
+sudo groupadd --system polaris-job
+sudo useradd --system --user-group --home-dir /var/lib/polaris --create-home --shell /sbin/nologin polaris
+sudo useradd --system --user-group --home-dir /var/lib/claude-svc --create-home --shell /sbin/nologin --groups polaris-job claude-svc
+sudo useradd --system --user-group --home-dir /var/lib/polaris-proxy --no-create-home --shell /sbin/nologin polaris-proxy
+sudo useradd --user-group --create-home --shell /bin/bash ops-agent
+sudo passwd -l ops-agent
+sudo chmod 0700 /var/lib/polaris /var/lib/claude-svc
+```
+
+**Verify**
+
+```bash
+getent passwd polaris claude-svc ops-agent polaris-proxy | cut -d: -f1,6,7
+id -nG claude-svc
+getent group polaris-read polaris-job | cut -d: -f1,4
+sudo passwd -S ops-agent | cut -d' ' -f1,2
+```
+
+**Expected output**
+
+```text
+polaris:/var/lib/polaris:/sbin/nologin
+claude-svc:/var/lib/claude-svc:/sbin/nologin
+ops-agent:/home/ops-agent:/bin/bash
+polaris-proxy:/var/lib/polaris-proxy:/sbin/nologin
+claude-svc polaris-job
+polaris-read:
+polaris-job:claude-svc
+ops-agent LK
+```
+
+`polaris-read:` ends with nothing after the colon, which means the group has no members.
+`LK` means the password is locked.
+
+**Undo**
+
+```bash
+sudo userdel -r ops-agent
+sudo userdel -r claude-svc
+sudo userdel -r polaris
+sudo userdel polaris-proxy
+sudo groupdel polaris-job
+sudo groupdel polaris-read
+```
+
+### Step 6 — Create the folders and set their modes
+
+**What and why**
+
+Folder permissions are how the accounts stay apart. They are the main wall for S1: the
+agent account cannot even enter the folder that will hold secrets, so it cannot read them.
+
+| Folder | Owner and group | Mode | Why |
+| --- | --- | --- | --- |
+| `/srv/polaris` | polaris:polaris | 0711 | Others may walk through it but not list it. Needed so `claude-svc` can reach its own job folder later. |
+| `/srv/polaris/mirrors` | polaris:polaris-read | 2750 | polaris writes, polaris-read reads. The leading 2 makes new files keep the group. |
+| `/srv/polaris/jobs` | polaris:polaris-job | 0750 | polaris writes, `claude-svc` (in polaris-job) can only read and enter. Per-job write access is set up when jobs exist (M1). |
+| `/var/log/polaris` | polaris:polaris | 0750 | Logs only polaris reads. |
+| `/etc/polaris` | root:polaris | 0750 | Config that you manage as admin (root) and polaris reads. `claude-svc` cannot enter. |
+| `/etc/polaris/secrets` | polaris:polaris | 0700 | Secrets will live here as 0600 files owned by polaris. No secret file is created now. |
+
+**Commands (run as admin)**
+
+```bash
+sudo install -d -o polaris -g polaris -m 0711 /srv/polaris
+sudo install -d -o polaris -g polaris-read -m 2750 /srv/polaris/mirrors
+sudo install -d -o polaris -g polaris-job -m 0750 /srv/polaris/jobs
+sudo install -d -o polaris -g polaris -m 0750 /var/log/polaris
+sudo install -d -o root -g polaris -m 0750 /etc/polaris
+sudo install -d -o polaris -g polaris -m 0700 /etc/polaris/secrets
+sudo restorecon -Rv /srv/polaris /var/log/polaris /etc/polaris
+```
+
+**Verify**
+
+```bash
+sudo stat -c '%a %U:%G %n' /srv/polaris /srv/polaris/mirrors /srv/polaris/jobs /var/log/polaris /etc/polaris /etc/polaris/secrets
+sudo ls -A /etc/polaris/secrets | wc -l
+sudo -u claude-svc ls /etc/polaris/secrets 2>&1
+```
+
+**Expected output**
+
+```text
+711 polaris:polaris /srv/polaris
+2750 polaris:polaris-read /srv/polaris/mirrors
+750 polaris:polaris-job /srv/polaris/jobs
+750 polaris:polaris /var/log/polaris
+750 root:polaris /etc/polaris
+700 polaris:polaris /etc/polaris/secrets
+0
+ls: cannot access '/etc/polaris/secrets': Permission denied
+```
+
+The `0` means the secrets folder is empty. The last line is an early sign that S1 will
+hold. The real S1 test is the M0 exit test.
+
+**Undo**
+
+These folders are empty now, so removing them loses nothing. After secrets or data
+exist, do not use this undo. Restore from backup instead.
+
+```bash
+sudo rmdir /etc/polaris/secrets /etc/polaris /var/log/polaris /srv/polaris/jobs /srv/polaris/mirrors /srv/polaris
+```
+
+### Step 7 — Install PostgreSQL 16 on the Unix socket only
+
+**What and why**
+
+POLARIS keeps its state in PostgreSQL. The database must be reachable only by the
+orchestrator, on the machine, with no network port at all:
+
+- `listen_addresses = ''` opens no network port.
+- The socket is mode 0770, group `polaris`. Only the `postgres` and `polaris` accounts can
+  open it. `claude-svc` and `ops-agent` are refused before any login.
+- Peer authentication asks the operating system who is connecting, so no password exists.
+  A map allows only the OS user `polaris` to act as the database role `polaris_rw`.
+- The last rule in `pg_hba.conf` rejects everyone else.
+
+You create that one role and nothing else. No database and no schema yet: those are
+M1's `0001_init.sql`. (M1 must not create `polaris_rw` again, because it already exists.)
+The `postgres` OS user joins group `polaris` so the server may give the socket that group.
+Without this step, the database could be reached by any local program, or by the network
+after one mistake.
+
+**Commands (run as admin)**
+
+```bash
+cd /tmp
+sudo dnf -y module enable postgresql:16
+sudo dnf -y install postgresql-server
+sudo postgresql-setup --initdb
+sudo usermod -aG polaris postgres
+sudo -u postgres cp -p /var/lib/pgsql/data/pg_hba.conf /var/lib/pgsql/data/pg_hba.conf.orig
+sudo -u postgres cp -p /var/lib/pgsql/data/pg_ident.conf /var/lib/pgsql/data/pg_ident.conf.orig
+sudo install -o postgres -g postgres -m 0640 "$D/postgresql/polaris.conf" /var/lib/pgsql/data/polaris.conf
+sudo install -o postgres -g postgres -m 0600 "$D/postgresql/pg_hba.conf" /var/lib/pgsql/data/pg_hba.conf
+sudo install -o postgres -g postgres -m 0600 "$D/postgresql/pg_ident.conf" /var/lib/pgsql/data/pg_ident.conf
+echo "include 'polaris.conf'" | sudo -u postgres tee -a /var/lib/pgsql/data/postgresql.conf
+sudo restorecon -Rv /var/lib/pgsql/data
+sudo systemctl enable --now postgresql
+sudo -u postgres psql -v ON_ERROR_STOP=1 -f - < "$D/postgresql/01-create-role.sql"
+```
+
+**Verify**
+
+```bash
+cd /tmp
+sudo ss -H -ltn 'sport = :5432' | wc -l
+sudo stat -c '%a %U:%G' /run/postgresql/.s.PGSQL.5432
+sudo -u postgres psql -X -Atc "select rolname||'|'||rolsuper||'|'||rolcreatedb||'|'||rolcreaterole||'|'||rolreplication||'|'||rolbypassrls||'|'||rolcanlogin from pg_roles where rolname !~ '^pg_' order by 1"
+sudo -u postgres psql -X -Atc "select string_agg(datname, ',' order by datname) from pg_database where not datistemplate"
+sudo -u polaris psql -X -h /run/postgresql -d postgres -U polaris_rw -Atc 'select current_user'
+sudo -u claude-svc psql -X -h /run/postgresql -d postgres -U polaris_rw -c 'select 1' 2>&1 | head -n 1
+sudo ausearch -m avc -ts boot 2>&1
+```
+
+**Expected output**
+
+```text
+0
+770 postgres:polaris
+polaris_rw|false|false|false|false|false|true
+postgres|true|true|true|true|true|true
+postgres
+polaris_rw
+psql: error: connection to server on socket "/run/postgresql/.s.PGSQL.5432" failed: Permission denied
+<no matches>
+```
+
+Reading it: no network listener (`0`); the socket is 0770 postgres:polaris; `polaris_rw`
+has no extra rights; only the built-in `postgres` database exists; `polaris` can connect
+as `polaris_rw`; `claude-svc` is refused; and SELinux logged no denial (`<no matches>`).
+
+**Undo**
+
+This is safe only now, while the database holds no data. After M1, use backups instead.
+
+```bash
+sudo systemctl disable --now postgresql
+sudo gpasswd -d postgres polaris
+sudo dnf -y remove postgresql-server
+sudo rm -rf /var/lib/pgsql/data
+```
+
+### Step 8 — Install Squid as the egress proxy
+
+**What and why**
+
+The coding agent must reach the model service and nothing else. Squid is the one door. It
+listens on `127.0.0.1:3128` only, runs as `polaris-proxy` (not root), and allows only
+`CONNECT` (an HTTPS tunnel) to port 443 for three exact names: `api.anthropic.com`,
+`claude.ai` and `platform.claude.com`. No wildcards, no sub-domains, no raw IP addresses.
+Everything else is refused, and each refusal is written to `/var/log/squid/access.log`.
+
+This protects your code and secrets from an agent that is tricked or compromised: it
+cannot send them to any other server. Without it, the agent could post data anywhere.
+The nftables rule in step 10 is the second wall for an agent that ignores the proxy.
+
+**Commands (run as admin)**
+
+```bash
+sudo dnf -y install squid
+sudo cp -p /etc/squid/squid.conf /etc/squid/squid.conf.orig
+sudo install -d -o polaris-proxy -g polaris-proxy -m 0750 /var/log/squid /var/spool/squid
+sudo chown -R polaris-proxy:polaris-proxy /var/log/squid /var/spool/squid
+sudo install -o root -g polaris-proxy -m 0640 "$D/squid/squid.conf" /etc/squid/squid.conf
+sudo install -d -o root -g root -m 0755 /etc/systemd/system/squid.service.d
+sudo install -o root -g root -m 0644 "$D/squid/squid.service.d/10-polaris-proxy.conf" /etc/systemd/system/squid.service.d/10-polaris-proxy.conf
+sudo restorecon -Rv /etc/squid /var/log/squid /var/spool/squid
+sudo squid -k parse -f /etc/squid/squid.conf
+sudo systemctl daemon-reload
+sudo systemctl enable --now squid
+```
+
+**Verify**
+
+```bash
+ps -eo user:20=,comm= | awk '$2 ~ /squid/ {print $1}' | sort -u
+sudo ss -H -ltn 'sport = :3128' | awk '{print $4}'
+curl -sS -o /dev/null -w 'allowed %{http_connect}\n' -x http://127.0.0.1:3128 https://api.anthropic.com/
+for url in https://example.com/ https://api.anthropic.com:8443/ https://192.0.2.1/; do curl -sS -o /dev/null -w 'denied %{http_connect}\n' -x http://127.0.0.1:3128 "$url" 2>/dev/null || true; done
+curl -sS -o /dev/null -w 'plain-http %{http_code}\n' -x http://127.0.0.1:3128 http://api.anthropic.com/
+sudo grep -c TCP_DENIED /var/log/squid/access.log
+sudo ausearch -m avc -ts boot 2>&1
+```
+
+**Expected output**
+
+```text
+polaris-proxy
+127.0.0.1:3128
+allowed 200
+denied 403
+denied 403
+denied 403
+plain-http 403
+4
+<no matches>
+```
+
+Reading it: Squid runs as `polaris-proxy` and listens on loopback only; the allowed name
+works; a different host, a wrong port and a raw IP are refused with 403; plain HTTP is
+refused; the log holds four denials (one per refused request above, on a fresh log); and
+SELinux logged no denial.
+
+If `allowed` shows 503 instead of 200, the host has no outbound internet. That is a
+network problem to fix with your provider, not a Squid problem.
+
+**Undo**
+
+```bash
+sudo systemctl disable --now squid
+sudo rm /etc/systemd/system/squid.service.d/10-polaris-proxy.conf
+sudo cp -p /etc/squid/squid.conf.orig /etc/squid/squid.conf
+sudo systemctl daemon-reload
+```
+
+### Step 9 — Allow inbound SSH only with the host firewall (firewalld)
+
+**What and why**
+
+The host firewall decides which connections may reach the host. After this step only
+port 22 (SSH) is open. This protects the host from anyone scanning for open services
+(invariant S9). Without it, any service that starts listening later, by mistake or by
+an update, would be reachable from the network. This is the host's own firewall. It is a
+second layer under the provider's cloud firewall, which you set separately with your
+provider (inbound 22 only).
+
+You change the running rules first. Running rules are lost on reboot or on
+`firewall-cmd --reload`, so a mistake can be cleared that way. Only when your second
+session still works do you save them as permanent.
+
+Heads-up: images often also allow `dhcpv6-client` and `cockpit`. This step removes
+everything except SSH. If your provider gives the host its IPv6 address by DHCPv6, ask
+your provider before removing `dhcpv6-client`, because removing it can lose that address
+when the lease renews.
+
+**STOP AND CHECK**
+
+This step can lock you out. Before you run it: keep your first session open; confirm the
+host's interface is in the `public` zone (the first Verify line below shows the zone; if
+it is a different zone, use that zone's name everywhere); and know how to reach the host
+from the provider's console. Open a second session after the runtime change and check it
+works before you run the permanent block. If the second session fails, run
+`sudo firewall-cmd --reload` in the first session. If you have lost both, reboot from the
+provider's console (runtime-only changes vanish on reboot).
+
+**Commands (run as admin)**
+
+First block, runtime only. Check the zone, then change the running rules:
+
+```bash
+sudo systemctl enable --now firewalld
+sudo firewall-cmd --get-active-zones
+sudo firewall-cmd --zone=public --add-service=ssh
+for s in $(sudo firewall-cmd --zone=public --list-services); do [ "$s" = ssh ] || sudo firewall-cmd --zone=public --remove-service="$s"; done
+for p in $(sudo firewall-cmd --zone=public --list-ports); do sudo firewall-cmd --zone=public --remove-port="$p"; done
+```
+
+Now open a new terminal and log in again with the admin key (step 3's Verify command). Only
+if that works, run the second block to save the rules:
+
+```bash
+sudo firewall-cmd --runtime-to-permanent
+```
+
+**Verify**
+
+```bash
+sudo firewall-cmd --zone=public --list-services
+sudo firewall-cmd --zone=public --list-ports | wc -c
+sudo firewall-cmd --zone=public --list-rich-rules | wc -c
+sudo firewall-cmd --permanent --zone=public --list-services
+```
+
+**Expected output**
+
+```text
+ssh
+1
+1
+ssh
+```
+
+The two `1` lines mean there are no open ports and no rich rules (an empty list is one
+newline). The last `ssh` is the saved copy. If it still shows the old list, you have not
+run the second block yet. An outside port scan, `S9`, is part of the M0 exit test.
+
+**Undo**
+
+Before the second block: `sudo firewall-cmd --reload`. After it, add back what you
+removed, for example:
+
+```bash
+sudo firewall-cmd --permanent --zone=public --add-service=dhcpv6-client
+sudo firewall-cmd --reload
+```
+
+### Step 10 — Block agent egress with nftables
+
+**What and why**
+
+The proxy only helps if the agent must use it. This rule makes that true. It matches
+every outbound packet from the `claude-svc` user. The only thing it lets through is TCP
+to `127.0.0.1` port 3128, the proxy. Everything else from that user is dropped: other
+addresses, IPv6, UDP, DNS, all of it (invariant S2). Without it, an agent that ignored the
+proxy setting could connect straight to any server and send data out.
+
+It is narrower than "everything on localhost". The local DNS service (`127.0.0.53`) is
+also localhost, and allowing all of loopback would leave a way to carry data out in DNS
+names (ADR 0003).
+
+The rule file declares and rebuilds only its own table, `inet polaris_egress`. It never
+flushes the whole rule set, so firewalld's rules from step 9 stay untouched. A small unit
+of its own loads it at every boot, because the distro's `nftables` service flushes every
+rule when it stops.
+
+**STOP AND CHECK**
+
+The rule only matches the `claude-svc` user, so it cannot cut your session unless the user
+number is wrong. Keep your first session open and a second session ready in another terminal. Load it at runtime
+first, check the user number, test, and only then make it permanent. The number nft shows
+must equal `id -u claude-svc`, and must not be 0 and must not be your own admin number.
+If anything looks wrong, run `sudo nft delete table inet polaris_egress`.
+
+**Commands (run as admin)**
+
+First block, runtime only. Check the file, then load it:
+
+```bash
+sudo dnf -y install nftables
+sudo install -d -o root -g root -m 0755 /etc/nftables
+sudo install -o root -g root -m 0644 "$D/nftables/polaris-egress.nft" /etc/nftables/polaris-egress.nft
+sudo nft -c -f /etc/nftables/polaris-egress.nft
+sudo nft -f /etc/nftables/polaris-egress.nft
+```
+
+After Verify passes, run the second block to load it at every boot:
+
+```bash
+sudo install -o root -g root -m 0644 "$D/nftables/polaris-egress.service" /etc/systemd/system/polaris-egress.service
+sudo restorecon -v /etc/systemd/system/polaris-egress.service /etc/nftables/polaris-egress.nft
+sudo systemctl daemon-reload
+sudo systemctl enable --now polaris-egress.service
+```
+
+**Verify**
+
+```bash
+sudo nft list table inet polaris_egress
+test "$(sudo nft -n list chain inet polaris_egress output | grep -o 'skuid [0-9]*' | sort -u)" = "skuid $(id -u claude-svc)" && echo uid-matches
+sudo -u claude-svc curl -sS --max-time 5 -o /dev/null https://api.anthropic.com/ 2>&1 | head -n 1
+sudo -u claude-svc curl -sS -o /dev/null -w 'via-proxy %{http_connect}\n' -x http://127.0.0.1:3128 https://api.anthropic.com/
+sudo nft list chain inet polaris_egress output | grep -c 'counter packets [1-9]'
+systemctl is-enabled polaris-egress.service
+```
+
+**Expected output**
+
+```text
+table inet polaris_egress {
+	chain output {
+		type filter hook output priority filter; policy accept;
+		meta skuid <UID> oifname "lo" ip daddr 127.0.0.1 tcp dport 3128 accept
+		meta skuid <UID> limit rate 5/minute burst 5 packets log prefix "polaris-egress-drop "
+		meta skuid <UID> counter packets 0 bytes 0 drop
+	}
+}
+uid-matches
+curl: (N) ...
+via-proxy 200
+1
+enabled
+```
+
+`<UID>` is the number that `id -u claude-svc` prints. `curl: (N) ...` is any curl error:
+the direct attempt must fail, and the exact text depends on your resolver (usually `(6)`
+could not resolve, or `(28)` timed out). The `1` means the drop rule counted at least one
+packet. The last line is `disabled` or empty until you have run the second block.
+
+**Undo**
+
+```bash
+sudo systemctl disable --now polaris-egress.service
+sudo nft delete table inet polaris_egress
+sudo rm /etc/systemd/system/polaris-egress.service /etc/nftables/polaris-egress.nft
+sudo systemctl daemon-reload
+```
+
+### Step 11 — Install the ops-agent SSH key
+
+**What and why**
+
+The ops agent will log into the `ops-agent` account over SSH. This step makes that one
+key, and no other key, able to open that account. The key line starts with
+`restrict,pty`: `restrict` turns off port forwarding, agent forwarding, X11 and any
+start-up script, and `pty` gives back a terminal. Without `restrict`, the key could open
+tunnels into the host. The sudo rules and the `agent-ops` script that decide what the
+account may do come in a later step. Until then `ops-agent` has no `sudo` at all.
+
+The key must be present in no other authorized_keys file on the host. And ops-agent must
+not be able to add keys to itself: the home folder, `.ssh` and `authorized_keys` are owned
+by root, which sshd accepts. Use a **separate** key pair from the admin key. If one key is
+stolen, the other account stays safe.
+
+**Commands (run as admin)**
+
+On your computer, make the ops-agent key pair and send only the public half:
+
+```bash
+ssh-keygen -t ed25519 -a 64 -f ~/.ssh/example-host-ops-agent -C owner@example.com
+scp -i ~/.ssh/example-host-admin -o IdentitiesOnly=yes ~/.ssh/example-host-ops-agent.pub admin@example-host:ops-agent.pub
+```
+
+On the host, as admin. This builds the key line from the reviewed template. It takes the
+key type and key data from the uploaded public key (and leaves out the comment):
+
+```bash
+sudo install -d -o root -g ops-agent -m 0750 /home/ops-agent
+sudo install -d -o root -g root -m 0755 /home/ops-agent/.ssh
+grep -v '^#' "$D/ssh/ops-agent-authorized_keys.template" | sed "s|<owner-public-key>|$(cut -d' ' -f1,2 ~/ops-agent.pub)|" | sudo tee /home/ops-agent/.ssh/authorized_keys > /dev/null
+sudo chown root:root /home/ops-agent/.ssh/authorized_keys
+sudo chmod 0644 /home/ops-agent/.ssh/authorized_keys
+sudo restorecon -Rv /home/ops-agent
+rm ~/ops-agent.pub
+```
+
+**Verify**
+
+On the host:
+
+```bash
+sudo stat -c '%a %U:%G %n' /home/ops-agent /home/ops-agent/.ssh /home/ops-agent/.ssh/authorized_keys
+sudo cut -d' ' -f1,2 /home/ops-agent/.ssh/authorized_keys
+KEY="$(sudo cut -d' ' -f3 /home/ops-agent/.ssh/authorized_keys)"; sudo grep -rlF -- "$KEY" /root /home /etc /var/lib /srv /opt 2>/dev/null
+sudo -l -U ops-agent
+```
+
+From your computer:
+
+```bash
+ssh -i ~/.ssh/example-host-ops-agent -o IdentitiesOnly=yes ops-agent@example-host 'id -un'
+ssh -i ~/.ssh/example-host-admin -o IdentitiesOnly=yes -o BatchMode=yes ops-agent@example-host true 2>&1 | grep -c 'Permission denied'
+ssh -i ~/.ssh/example-host-ops-agent -o IdentitiesOnly=yes -o BatchMode=yes admin@example-host true 2>&1 | grep -c 'Permission denied'
+```
+
+**Expected output**
+
+```text
+750 root:ops-agent /home/ops-agent
+755 root:root /home/ops-agent/.ssh
+644 root:root /home/ops-agent/.ssh/authorized_keys
+restrict,pty ssh-ed25519
+/home/ops-agent/.ssh/authorized_keys
+User ops-agent is not allowed to run sudo on example-host.
+ops-agent
+1
+1
+```
+
+Reading it: the modes and owners are root-owned; the key line starts with
+`restrict,pty`; the key data appears in exactly one file (the search found only that
+one); `ops-agent` has no `sudo` yet; the ops-agent key opens ops-agent; the admin key is
+refused for ops-agent; and the ops-agent key is refused for admin (the two `1` lines).
+
+**Undo**
+
+```bash
+sudo rm /home/ops-agent/.ssh/authorized_keys
+sudo chown -R ops-agent:ops-agent /home/ops-agent
+```
+
+### Step 12 — Harden sshd (key-only login, AllowUsers)
+
+**What and why**
+
+This is the last step because it is the one most likely to lock you out. It makes SSH
+accept only keys and only two accounts. The drop-in file sets: no password login, no
+keyboard-interactive login, no root login, key authentication only, no forwarding of any
+kind, three tries, a 30-second login window, and idle sessions dropped. A second file
+lists the only accounts allowed to log in: your admin account and `ops-agent`.
+
+This protects the host from password guessing and from stolen passwords (invariant S9,
+supporting). It also stops the service accounts from ever logging in over SSH, even if
+a key is added to one by mistake. Without it, a weak password or a cloud-image default of
+"passwords allowed" lets an internet scanner in.
+
+The main file's name starts with `00-` on purpose. sshd keeps the first value it reads,
+and a cloud image may ship a later file that turns passwords back on. The admin name is
+not in the repository. The second file is built from a template using the name of the
+account you are logged in as.
+
+**STOP AND CHECK**
+
+This step can lock you out. Before you run it, all of these must be true:
+
+- Your first session stays open until the very end. Use `reload`, not `restart`, so it
+  keeps running.
+- Step 3's admin login worked from a new terminal, and step 11's ops-agent login worked.
+- You have tried the provider's console or rescue mode, and you have the step 1 snapshot.
+- `grep -n '^Include' /etc/ssh/sshd_config` shows an `Include` line for `sshd_config.d`.
+  If it does not, stop. The drop-in would be ignored.
+- `sshd -t` prints nothing, and `sshd -T` shows your admin name in `allowusers`.
+
+After the reload, open a second session with the admin key before you close the first. If
+the second session fails, fix it from the first, using the Undo block. Only then close
+the first.
+
+**Commands (run as admin)**
+
+```bash
+grep -n '^Include' /etc/ssh/sshd_config
+sudo install -o root -g root -m 0644 "$D/ssh/00-polaris-hardening.conf" /etc/ssh/sshd_config.d/00-polaris-hardening.conf
+grep -v '^#' "$D/ssh/10-polaris-allowusers.conf.template" | sed "s/@ADMIN_USER@/$(id -un)/" | sudo tee /etc/ssh/sshd_config.d/10-polaris-allowusers.conf > /dev/null
+sudo chmod 0644 /etc/ssh/sshd_config.d/10-polaris-allowusers.conf
+sudo restorecon -Rv /etc/ssh/sshd_config.d
+sudo sshd -t && sudo systemctl reload sshd
+```
+
+**Verify**
+
+On the host, check what sshd will really do (`sshd -T`, not the file):
+
+```bash
+sudo sshd -T -C "user=$(id -un),host=example-host,addr=192.0.2.10" | grep -E '^(passwordauthentication|kbdinteractiveauthentication|permitrootlogin|pubkeyauthentication|authenticationmethods|permitemptypasswords|x11forwarding|allowagentforwarding|allowtcpforwarding|permittunnel|maxauthtries|logingracetime|clientaliveinterval|clientalivecountmax|allowusers) ' | LC_ALL=C sort
+```
+
+Then, from a new terminal on your computer (this is the second-session test):
+
+```bash
+ssh -i ~/.ssh/example-host-admin -o IdentitiesOnly=yes admin@example-host 'echo admin-still-ok'
+ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password -o BatchMode=yes admin@example-host true 2>&1 | grep -c 'Permission denied (publickey)'
+ssh -i ~/.ssh/example-host-admin -o IdentitiesOnly=yes -o BatchMode=yes root@example-host true 2>&1 | grep -c 'Permission denied'
+ssh -i ~/.ssh/example-host-admin -o IdentitiesOnly=yes -o BatchMode=yes polaris@example-host true 2>&1 | grep -c 'Permission denied'
+ssh -i ~/.ssh/example-host-ops-agent -o IdentitiesOnly=yes ops-agent@example-host 'id -un'
+```
+
+**Expected output**
+
+```text
+allowagentforwarding no
+allowtcpforwarding no
+allowusers admin
+allowusers ops-agent
+authenticationmethods publickey
+clientalivecountmax 2
+clientaliveinterval 300
+kbdinteractiveauthentication no
+logingracetime 30
+maxauthtries 3
+passwordauthentication no
+permitemptypasswords no
+permitrootlogin no
+permittunnel no
+pubkeyauthentication yes
+x11forwarding no
+admin-still-ok
+1
+1
+1
+ops-agent
+```
+
+In the first block your own admin account name shows where `admin` is written. In the
+second block: the admin key still works; a password attempt is refused; `root` is
+refused; `polaris` (a service account, not in AllowUsers) is refused; and the ops-agent
+key still opens ops-agent. On very old or very new OpenSSH, `permittunnel` may print
+`false`. That means the same as `no`.
+
+**Undo**
+
+From the first session, which is still open:
+
+```bash
+sudo rm /etc/ssh/sshd_config.d/00-polaris-hardening.conf /etc/ssh/sshd_config.d/10-polaris-allowusers.conf
+sudo sshd -t && sudo systemctl reload sshd
+```
+
+If you are locked out of every session, use your provider's console or rescue mode to do
+the same, or restore the step 1 snapshot (you lose everything done after it).
+
+### Final check
+
+Run each step's Verify again, in order, and compare with its Expected output. Do this
+once after step 12, and again after every future `dnf upgrade` (steps 7 to 12 first,
+because those packages can change the cage), and after any reboot. Check once a month
+that your snapshot still exists and that you know how to restore it.
+
+What this runbook cannot prove: that an agent job, running under its own systemd unit,
+cannot read secrets, cannot reach a non-allowlisted host, and that an outside scan shows
+only port 22. Those are invariants S1, S2, S9 and S11. They are proven by the M0 exit
+test (`tests/invariants/m0.sh`) on the real host, not by this runbook. Until that test
+runs, treat them as untested.
+
+### Not in this step
+
+These belong to later steps. Each points to its line in `docs/plan/roadmap.md`:
+
+| Item | Where in the roadmap |
+| --- | --- |
+| `agent-ops` script, root-owned, a `case` over nine verbs | M0, "Ops agent", first item |
+| The nine `sudoers` lines for `ops-agent` | M0, "Ops agent", second item |
+| Snippet-message format in `docs/ops-agent.md` | M0, "Ops agent", third item |
+| `polaris-job@.service` unit | M0, "Egress proxy and job unit", third item |
+| polkit rule for `polaris` | M0, "Egress proxy and job unit", fourth item |
+| One-time `claude setup-token` login as `claude-svc` | M0, "Egress proxy and job unit", fifth item |
+| `CODEOWNERS`, `policy.yml`, `gitleaks`, `merge_mode` (in each managed repo) | M0, "GitHub and repo controls" |
+| The M0 exit test `tests/invariants/m0.sh` | M0, "Exit test" |
+| Claude Code pinned and updated by the owner | M0, "Host and users", second item |
+| Provider work: instance creation, cloud firewall, IAM, backup bucket policy | Your private plan |

@@ -1,0 +1,11 @@
+# POLARIS host hardening: the owner's key for the ops-agent account.   [privileged file]
+# Template for /home/ops-agent/.ssh/authorized_keys. The runbook (step 11) replaces
+# <owner-public-key> with the PUBLIC half of a key pair made only for ops-agent. Never a
+# private key, and never the key used for the admin account.
+#
+# Serves: S11 (the ops agent runs only the fixed agent-ops verbs). The sudoers lines and
+# agent-ops script come in a later M0 step; this file only controls who can log in as
+# ops-agent. `restrict` turns off port, agent and X11 forwarding and ~/.ssh/rc; `pty`
+# gives back the terminal. Without `restrict`, this key could open tunnels into the host.
+# The file, its folder and the home folder are root-owned so ops-agent cannot add keys.
+restrict,pty <owner-public-key>

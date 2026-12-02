@@ -1,0 +1,34 @@
+# POLARIS egress rule: the coding agent's UID may talk to the proxy and nothing else.
+# [privileged file] Installed to /etc/nftables/polaris-egress.nft by docs/runbook.md,
+# "Host hardening (M0)", step 10, and loaded by polaris-egress.service.
+#
+# Serves: S2 (the agent reaches only allowlisted hosts). This is the second wall. The
+# first is the Squid allowlist. If the agent (user claude-svc) ignores HTTPS_PROXY or
+# runs a raw socket, this rule drops the packet anyway. Without it, a job could send
+# data to any address, or use DNS names to carry data out.
+#
+# Choices that are narrower than "everything on localhost" (ADR 0003):
+#  - Only 127.0.0.1 TCP port 3128 (the proxy) is allowed. 127.0.0.53, the system DNS
+#    stub, is also "localhost", so allowing all of loopback would leave a DNS channel.
+#  - Everything else from claude-svc is dropped, including IPv6 and UDP.
+#
+# This file never flushes the whole ruleset. It declares, empties and rebuilds ONLY its
+# own table, so it cannot erase the firewalld rules that guard inbound traffic.
+# The user is matched by name; the runbook checks the number nft stored (`nft -n`)
+# equals `id -u claude-svc`. The user must exist before this file loads.
+
+table inet polaris_egress
+flush table inet polaris_egress
+
+table inet polaris_egress {
+	chain output {
+		type filter hook output priority filter; policy accept;
+
+		# The one allowed path: the local proxy.
+		meta skuid "claude-svc" oifname "lo" ip daddr 127.0.0.1 tcp dport 3128 accept
+
+		# Everything else from claude-svc: log a few (rate-limited), then drop.
+		meta skuid "claude-svc" limit rate 5/minute log prefix "polaris-egress-drop "
+		meta skuid "claude-svc" counter drop
+	}
+}

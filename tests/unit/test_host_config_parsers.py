@@ -37,7 +37,12 @@ IS_ROOT = os.geteuid() == 0
 
 
 def _find(name: str, extra_dirs: tuple[str, ...] = ()) -> str | None:
-    found = shutil.which(name, path=os.pathsep.join([os.environ.get("PATH", ""), "/usr/sbin", "/sbin", *extra_dirs]))
+    found = shutil.which(
+        name,
+        path=os.pathsep.join(
+            [os.environ.get("PATH", ""), "/usr/sbin", "/sbin", *extra_dirs]
+        ),
+    )
     return found
 
 
@@ -51,14 +56,20 @@ def _pg_bin(name: str) -> str | None:
     return None
 
 
-def _run(cmd: list[str], *, stdin: str | None = None, timeout: int = 60) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(cmd, input=stdin, capture_output=True, text=True, timeout=timeout, check=False)
+def _run(
+    cmd: list[str], *, stdin: str | None = None, timeout: int = 60
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        cmd, input=stdin, capture_output=True, text=True, timeout=timeout, check=False
+    )
 
 
 class _ToolTest(unittest.TestCase):
     def need(self, path: str | None, what: str, root: bool = False) -> str:
         if path is None or (root and not IS_ROOT):
-            reason = f"{what} not available" + (" (needs root)" if root and path else "")
+            reason = f"{what} not available" + (
+                " (needs root)" if root and path else ""
+            )
             if REQUIRE:
                 self.fail(f"POLARIS_REQUIRE_PARSERS=1 but {reason}")
             self.skipTest(reason)
@@ -76,7 +87,9 @@ class _ToolTest(unittest.TestCase):
 class NftablesParserTest(_ToolTest):
     def test_nft_accepts_the_egress_file(self) -> None:
         nft = self.need(_find("nft"), "nft", root=True)
-        source = (SYSTEM / "nftables" / "polaris-egress.nft").read_text(encoding="utf-8")
+        source = (SYSTEM / "nftables" / "polaris-egress.nft").read_text(
+            encoding="utf-8"
+        )
         # nft resolves the user name when it parses. On the real host and in the CI
         # container the user exists; here we fall back to a user that always exists,
         # which still checks every other token in the file.
@@ -97,24 +110,46 @@ class SshdParserTest(_ToolTest):
         root = self.tmp()
         conf_d = root / "sshd_config.d"
         conf_d.mkdir()
-        shutil.copy(SYSTEM / "ssh" / "00-polaris-hardening.conf", conf_d / "00-polaris-hardening.conf")
-        template = (SYSTEM / "ssh" / "10-polaris-allowusers.conf.template").read_text(encoding="utf-8")
-        (conf_d / "10-polaris-allowusers.conf").write_text(template.replace("@ADMIN_USER@", "admin"))
+        shutil.copy(
+            SYSTEM / "ssh" / "00-polaris-hardening.conf",
+            conf_d / "00-polaris-hardening.conf",
+        )
+        template = (SYSTEM / "ssh" / "10-polaris-allowusers.conf.template").read_text(
+            encoding="utf-8"
+        )
+        (conf_d / "10-polaris-allowusers.conf").write_text(
+            template.replace("@ADMIN_USER@", "admin")
+        )
         # A cloud-image style default that must LOSE to our 00- file (sshd: first value wins).
-        (conf_d / "50-cloud-init.conf").write_text("PasswordAuthentication yes\nPermitRootLogin yes\n")
+        (conf_d / "50-cloud-init.conf").write_text(
+            "PasswordAuthentication yes\nPermitRootLogin yes\n"
+        )
         hostkey = root / "hostkey"
         _run([keygen, "-q", "-t", "ed25519", "-N", "", "-f", str(hostkey)])
         main = root / "sshd_config"
-        main.write_text(f"Include {conf_d}/*.conf\nHostKey {hostkey}\nPidFile {root}/sshd.pid\n")
+        main.write_text(
+            f"Include {conf_d}/*.conf\nHostKey {hostkey}\nPidFile {root}/sshd.pid\n"
+        )
         return sshd, main
 
     def test_sshd_accepts_the_dropin_and_reports_hardened_values(self) -> None:
         sshd, main = self._render()
         if not Path("/run/sshd").is_dir():
-            os.makedirs("/run/sshd", mode=0o755, exist_ok=True)  # privilege-separation dir sshd -t insists on
+            os.makedirs(
+                "/run/sshd", mode=0o755, exist_ok=True
+            )  # privilege-separation dir sshd -t insists on
         check = _run([sshd, "-t", "-f", str(main)])
         self.assertEqual(check.returncode, 0, check.stderr)
-        dump = _run([sshd, "-T", "-f", str(main), "-C", "user=admin,host=example-host,addr=192.0.2.10"])
+        dump = _run(
+            [
+                sshd,
+                "-T",
+                "-f",
+                str(main),
+                "-C",
+                "user=admin,host=example-host,addr=192.0.2.10",
+            ]
+        )
         self.assertEqual(dump.returncode, 0, dump.stderr)
         values: dict[str, list[str]] = {}
         for line in dump.stdout.splitlines():
@@ -146,7 +181,9 @@ class SquidParserTest(_ToolTest):
     def _render(self, root: Path, port: int) -> Path:
         text = (SYSTEM / "squid" / "squid.conf").read_text(encoding="utf-8")
         text = text.replace("127.0.0.1:3128", f"127.0.0.1:{port}")
-        text = text.replace("/var/log/squid/", f"{root}/").replace("/run/squid/squid.pid", f"{root}/squid.pid")
+        text = text.replace("/var/log/squid/", f"{root}/").replace(
+            "/run/squid/squid.pid", f"{root}/squid.pid"
+        )
         text = text.replace("/var/spool/squid", str(root))
         text += "\ncache_effective_user nobody\n"  # a user that exists everywhere, used only when run as root
         path = root / "squid.conf"
@@ -165,13 +202,18 @@ class SquidParserTest(_ToolTest):
     def test_squid_denies_everything_outside_the_allowlist_and_logs_it(self) -> None:
         squid = self.need(_find("squid"), "squid", root=True)
         root = self.tmp()
-        root.chmod(0o777)  # the daemon drops to an unprivileged user and must write here
+        root.chmod(
+            0o777
+        )  # the daemon drops to an unprivileged user and must write here
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
         conf = self._render(root, port)
-        proc = subprocess.Popen(  # noqa: S603 - fixed argv, throwaway config
-            [squid, "-N", "-f", str(conf)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+        proc = subprocess.Popen(
+            [squid, "-N", "-f", str(conf)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
         )
         self.addCleanup(lambda: proc.stdout and proc.stdout.close())
         self.addCleanup(proc.wait)
@@ -179,7 +221,9 @@ class SquidParserTest(_ToolTest):
         deadline = time.time() + 20
         while time.time() < deadline:
             if proc.poll() is not None:
-                self.fail(f"squid exited early: {(proc.stdout.read() if proc.stdout else '')[-800:]}")
+                self.fail(
+                    f"squid exited early: {(proc.stdout.read() if proc.stdout else '')[-800:]}"
+                )
             try:
                 socket.create_connection(("127.0.0.1", port), timeout=0.5).close()
                 break
@@ -214,17 +258,29 @@ class SquidParserTest(_ToolTest):
             with self.subTest(denied=target):
                 self.assertEqual(connect(target), 403)
         with self.subTest(denied="plain HTTP GET"):
-            self.assertEqual(status("GET http://api.anthropic.com/ HTTP/1.1\r\nHost: api.anthropic.com\r\n\r\n"), 403)
+            self.assertEqual(
+                status(
+                    "GET http://api.anthropic.com/ HTTP/1.1\r\nHost: api.anthropic.com\r\n\r\n"
+                ),
+                403,
+            )
         # An allowed name is NOT refused by policy. Without internet this is 503, with
         # internet 200; either way the policy let it through. 403 would mean a wrong deny.
-        for target in ("api.anthropic.com:443", "claude.ai:443", "platform.claude.com:443", "API.ANTHROPIC.COM:443"):
+        for target in (
+            "api.anthropic.com:443",
+            "claude.ai:443",
+            "platform.claude.com:443",
+            "API.ANTHROPIC.COM:443",
+        ):
             with self.subTest(allowed=target):
                 self.assertNotEqual(connect(target), 403)
 
         proc.terminate()
         proc.wait(timeout=20)  # shutdown flushes the access log
         log = (root / "access.log").read_text(encoding="utf-8")
-        self.assertGreaterEqual(log.count("TCP_DENIED"), len(denied) + 1, "denied requests must be logged")
+        self.assertGreaterEqual(
+            log.count("TCP_DENIED"), len(denied) + 1, "denied requests must be logged"
+        )
 
 
 class PostgresqlParserTest(_ToolTest):
@@ -250,7 +306,12 @@ class PostgresqlParserTest(_ToolTest):
         shutil.chown(sql, "postgres")
         as_pg = [runuser, "-u", "postgres", "--"]
         port = "54329"
-        self.assertEqual(_run([*as_pg, initdb, "-D", str(data), "-A", "trust", "-U", "postgres"]).returncode, 0)
+        self.assertEqual(
+            _run(
+                [*as_pg, initdb, "-D", str(data), "-A", "trust", "-U", "postgres"]
+            ).returncode,
+            0,
+        )
         with open(data / "postgresql.conf", "a", encoding="utf-8") as handle:
             handle.write(f"\ninclude '{root}/polaris.conf'\n")
         # Command-line settings override only what a throwaway server needs: where the
@@ -259,26 +320,90 @@ class PostgresqlParserTest(_ToolTest):
             f"-c hba_file={root}/pg_hba.conf -c ident_file={root}/pg_ident.conf "
             f"-c unix_socket_directories={sock} -c port={port} -c unix_socket_group=postgres"
         )
-        start = _run([*as_pg, pg_ctl, "-D", str(data), "-o", options, "-l", str(root / "log"), "-w", "start"])
-        self.addCleanup(lambda: _run([*as_pg, pg_ctl, "-D", str(data), "-m", "immediate", "stop"]))
-        self.assertEqual(start.returncode, 0, start.stderr + (root / "log").read_text(encoding="utf-8", errors="replace"))
+        start = _run(
+            [
+                *as_pg,
+                pg_ctl,
+                "-D",
+                str(data),
+                "-o",
+                options,
+                "-l",
+                str(root / "log"),
+                "-w",
+                "start",
+            ]
+        )
+        self.addCleanup(
+            lambda: _run([*as_pg, pg_ctl, "-D", str(data), "-m", "immediate", "stop"])
+        )
+        self.assertEqual(
+            start.returncode,
+            0,
+            start.stderr + (root / "log").read_text(encoding="utf-8", errors="replace"),
+        )
 
         def query(text: str) -> str:
-            result = _run([*as_pg, psql, "-h", str(sock), "-p", port, "-U", "postgres", "-d", "postgres", "-X", "-Atc", text])
+            result = _run(
+                [
+                    *as_pg,
+                    psql,
+                    "-h",
+                    str(sock),
+                    "-p",
+                    port,
+                    "-U",
+                    "postgres",
+                    "-d",
+                    "postgres",
+                    "-X",
+                    "-Atc",
+                    text,
+                ]
+            )
             self.assertEqual(result.returncode, 0, result.stderr)
             return result.stdout.strip()
 
-        self.assertEqual(query("select count(*) from pg_hba_file_rules where error is not null"), "0")
-        self.assertEqual(query("select count(*) from pg_hba_file_rules"), "3")
-        self.assertEqual(query("select count(*) from pg_hba_file_rules where type <> 'local'"), "0")
-        self.assertEqual(query("select count(*) from pg_ident_file_mappings where error is not null"), "0")
         self.assertEqual(
-            query("select map_name||':'||sys_name||':'||pg_username from pg_ident_file_mappings"),
+            query("select count(*) from pg_hba_file_rules where error is not null"), "0"
+        )
+        self.assertEqual(query("select count(*) from pg_hba_file_rules"), "3")
+        self.assertEqual(
+            query("select count(*) from pg_hba_file_rules where type <> 'local'"), "0"
+        )
+        self.assertEqual(
+            query(
+                "select count(*) from pg_ident_file_mappings where error is not null"
+            ),
+            "0",
+        )
+        self.assertEqual(
+            query(
+                "select map_name||':'||sys_name||':'||pg_username from pg_ident_file_mappings"
+            ),
             "polaris_map:polaris:polaris_rw",
         )
         self.assertEqual(query("show listen_addresses"), "")
-        applied = _run([*as_pg, psql, "-h", str(sock), "-p", port, "-U", "postgres", "-d", "postgres", "-X",
-                        "-v", "ON_ERROR_STOP=1", "-f", "-"], stdin=sql.read_text(encoding="utf-8"))
+        applied = _run(
+            [
+                *as_pg,
+                psql,
+                "-h",
+                str(sock),
+                "-p",
+                port,
+                "-U",
+                "postgres",
+                "-d",
+                "postgres",
+                "-X",
+                "-v",
+                "ON_ERROR_STOP=1",
+                "-f",
+                "-",
+            ],
+            stdin=sql.read_text(encoding="utf-8"),
+        )
         self.assertEqual(applied.returncode, 0, applied.stderr)
         self.assertEqual(
             query(
@@ -287,8 +412,18 @@ class PostgresqlParserTest(_ToolTest):
             ),
             "polaris_rw|false|false|false|false|false|true",
         )
-        self.assertEqual(query("select count(*) from pg_roles where rolname !~ '^pg_' and rolname not in ('postgres','polaris_rw')"), "0")
-        self.assertEqual(query("select string_agg(datname, ',') from pg_database where not datistemplate"), "postgres")
+        self.assertEqual(
+            query(
+                "select count(*) from pg_roles where rolname !~ '^pg_' and rolname not in ('postgres','polaris_rw')"
+            ),
+            "0",
+        )
+        self.assertEqual(
+            query(
+                "select string_agg(datname, ',') from pg_database where not datistemplate"
+            ),
+            "postgres",
+        )
 
 
 if __name__ == "__main__":

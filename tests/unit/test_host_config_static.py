@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 import unittest
 from pathlib import Path
+from typing import ClassVar
 
 REPO = Path(__file__).resolve().parents[2]
 SYSTEM = REPO / "deploy" / "system"
@@ -50,7 +51,7 @@ def _header_comment(rel: str, comment: str = "#") -> str:
 class HeaderTest(unittest.TestCase):
     """Every config file says what it does and which invariant it serves."""
 
-    FILES = [
+    FILES: ClassVar[list[tuple[str, str]]] = [
         ("ssh/00-polaris-hardening.conf", "#"),
         ("ssh/10-polaris-allowusers.conf.template", "#"),
         ("ssh/ops-agent-authorized_keys.template", "#"),
@@ -69,8 +70,12 @@ class HeaderTest(unittest.TestCase):
         for rel, comment in self.FILES:
             with self.subTest(file=rel):
                 header = _header_comment(rel, comment)
-                self.assertRegex(header, r"\bS(?:[1-9]|1[0-2])\b|supports S\d+|no numbered invariant")
-                self.assertGreaterEqual(len(header.strip().splitlines()), 3, "header too short")
+                self.assertRegex(
+                    header, r"\bS(?:[1-9]|1[0-2])\b|supports S\d+|no numbered invariant"
+                )
+                self.assertGreaterEqual(
+                    len(header.strip().splitlines()), 3, "header too short"
+                )
 
 
 class SquidTest(unittest.TestCase):
@@ -112,7 +117,9 @@ class SquidTest(unittest.TestCase):
     def test_everything_else_is_denied_last(self) -> None:
         rules = [ln for ln in self.lines if ln.startswith("http_access")]
         self.assertEqual(rules[-1], "http_access deny all")
-        allow_index = next(i for i, r in enumerate(rules) if r.startswith("http_access allow"))
+        allow_index = next(
+            i for i, r in enumerate(rules) if r.startswith("http_access allow")
+        )
         self.assertEqual(rules.count("http_access deny all"), 1)
         # Denials of non-CONNECT, other ports and IP literals come before the allow.
         before = " | ".join(rules[:allow_index])
@@ -129,15 +136,26 @@ class SquidTest(unittest.TestCase):
         self.assertEqual(ports, ["http_port 127.0.0.1:3128"])
 
     def test_denied_requests_are_logged_and_nothing_is_cached(self) -> None:
-        self.assertTrue(any(re.match(r"access_log\s+(stdio|daemon|syslog)", ln) for ln in self.lines))
+        self.assertTrue(
+            any(
+                re.match(r"access_log\s+(stdio|daemon|syslog)", ln) for ln in self.lines
+            )
+        )
         self.assertFalse(any(re.match(r"access_log\s+none", ln) for ln in self.lines))
-        self.assertFalse(any(ln.startswith("log_access") for ln in self.lines), "log_access could hide denials")
+        self.assertFalse(
+            any(ln.startswith("log_access") for ln in self.lines),
+            "log_access could hide denials",
+        )
         self.assertIn("cache deny all", self.lines)
 
     def test_no_other_listeners(self) -> None:
         for directive in ("icp_port", "htcp_port", "snmp_port"):
-            values = [ln.split()[1] for ln in self.lines if ln.startswith(directive + " ")]
-            self.assertTrue(all(v == "0" for v in values), f"{directive} must be 0 if set")
+            values = [
+                ln.split()[1] for ln in self.lines if ln.startswith(directive + " ")
+            ]
+            self.assertTrue(
+                all(v == "0" for v in values), f"{directive} must be 0 if set"
+            )
         self.assertIn("snmp_port 0", self.lines)
 
     def test_service_runs_as_polaris_proxy_without_privileges(self) -> None:
@@ -163,7 +181,7 @@ class NftablesTest(unittest.TestCase):
         self.assertNotIn("destroy", self.text)
 
     def test_owns_exactly_one_table_named_polaris_egress(self) -> None:
-        tables = re.findall(r"^table\s+(\S+)\s+(\S+)", self.text, flags=re.M)
+        tables = re.findall(r"^table\s+(\S+)\s+(\S+)", self.text, flags=re.MULTILINE)
         self.assertTrue(tables)
         for family, name in tables:
             self.assertEqual((family, name), ("inet", "polaris_egress"))
@@ -179,14 +197,19 @@ class NftablesTest(unittest.TestCase):
         accept = [ln for ln in self.lines if ln.endswith(" accept") and "skuid" in ln]
         self.assertEqual(
             accept,
-            ['meta skuid "claude-svc" oifname "lo" ip daddr 127.0.0.1 tcp dport 3128 accept'],
+            [
+                'meta skuid "claude-svc" oifname "lo" ip daddr 127.0.0.1 tcp dport 3128 accept'
+            ],
         )
 
     def test_final_rule_drops_the_rest(self) -> None:
         rules = [ln for ln in self.lines if ln.startswith("meta skuid")]
         self.assertTrue(rules[-1].endswith(" drop"), rules[-1])
         self.assertEqual(
-            sum(1 for ln in self.lines if re.search(r"\baccept\b", ln) and "skuid" in ln), 1
+            sum(
+                1 for ln in self.lines if re.search(r"\baccept\b", ln) and "skuid" in ln
+            ),
+            1,
         )
 
     def test_unit_loads_the_file_and_removes_only_its_own_table(self) -> None:
@@ -194,16 +217,22 @@ class NftablesTest(unittest.TestCase):
         joined = "\n".join(unit)
         self.assertIn("Type=oneshot", unit)
         self.assertIn("RemainAfterExit=yes", unit)
-        self.assertIn("ExecStart=/usr/sbin/nft -f /etc/nftables/polaris-egress.nft", unit)
+        self.assertIn(
+            "ExecStart=/usr/sbin/nft -f /etc/nftables/polaris-egress.nft", unit
+        )
         self.assertIn("ExecStop=/usr/sbin/nft delete table inet polaris_egress", unit)
         self.assertNotRegex(joined, r"flush\s+ruleset")
-        self.assertIn("Before=network-pre.target", unit, "rules must exist before the network is up")
+        self.assertIn(
+            "Before=network-pre.target",
+            unit,
+            "rules must exist before the network is up",
+        )
 
 
 class SshdTest(unittest.TestCase):
     """S9 (support): key-only SSH. sshd keeps the FIRST value it reads, hence the 00- name."""
 
-    REQUIRED = {
+    REQUIRED: ClassVar[dict[str, str]] = {
         "PasswordAuthentication": "no",
         "KbdInteractiveAuthentication": "no",
         "PermitRootLogin": "no",
@@ -259,7 +288,9 @@ class PostgresqlTest(unittest.TestCase):
         self.assertRegex(text, r"(?m)^listen_addresses\s*=\s*''\s*$")
         self.assertRegex(text, r"(?m)^unix_socket_permissions\s*=\s*0770\s*$")
         self.assertRegex(text, r"(?m)^unix_socket_group\s*=\s*'polaris'\s*$")
-        self.assertRegex(text, r"(?m)^unix_socket_directories\s*=\s*'/run/postgresql'\s*$")
+        self.assertRegex(
+            text, r"(?m)^unix_socket_directories\s*=\s*'/run/postgresql'\s*$"
+        )
 
     def test_hba_has_no_network_lines_and_ends_in_reject(self) -> None:
         rules = _active("postgresql/pg_hba.conf")
@@ -282,16 +313,33 @@ class PostgresqlTest(unittest.TestCase):
 
     def test_sql_creates_only_the_one_login_role(self) -> None:
         statements = [
-            ln for ln in _active("postgresql/01-create-role.sql", "--") if not ln.startswith("\\")
+            ln
+            for ln in _active("postgresql/01-create-role.sql", "--")
+            if not ln.startswith("\\")
         ]
         sql = " ".join(statements)
         sql_up = sql.upper()
         self.assertEqual(sql_up.count("CREATE ROLE"), 1)
         self.assertIn("CREATE ROLE POLARIS_RW", sql_up)
-        for needed in ("LOGIN", "NOSUPERUSER", "NOCREATEDB", "NOCREATEROLE", "NOREPLICATION", "NOBYPASSRLS"):
+        for needed in (
+            "LOGIN",
+            "NOSUPERUSER",
+            "NOCREATEDB",
+            "NOCREATEROLE",
+            "NOREPLICATION",
+            "NOBYPASSRLS",
+        ):
             self.assertIn(needed, sql_up)
-        for forbidden in ("CREATE DATABASE", "CREATE SCHEMA", "CREATE TABLE", "PASSWORD", "GRANT"):
-            self.assertNotIn(forbidden, sql_up, "database/schema/grants belong to M1 0001_init.sql")
+        for forbidden in (
+            "CREATE DATABASE",
+            "CREATE SCHEMA",
+            "CREATE TABLE",
+            "PASSWORD",
+            "GRANT",
+        ):
+            self.assertNotIn(
+                forbidden, sql_up, "database/schema/grants belong to M1 0001_init.sql"
+            )
         self.assertRegex(sql_up, r"POLARIS_RW\s+WITH\s+LOGIN\s+NOSUPERUSER[^;]*;")
 
 

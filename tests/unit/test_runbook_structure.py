@@ -20,13 +20,17 @@ RUNBOOK = REPO / "docs" / "runbook.md"
 SECTION = "## Host hardening (M0)"
 
 PARTS = ["What and why", "Commands (run as admin)", "Verify", "Expected output", "Undo"]
-LOCKOUT_TITLES = ("firewall", "nftables", "sshd")  # words in a step title that need STOP AND CHECK
+LOCKOUT_TITLES = (
+    "firewall",
+    "nftables",
+    "sshd",
+)  # words in a step title that need STOP AND CHECK
 
 # Provider names must never appear: the runbook is provider-neutral.
 PROVIDERS = re.compile(
     r"\b(oci|ocid\d*|oracle|aws|ec2|amazon|azure|gcp|google\s+cloud|digitalocean|hetzner|"
     r"linode|vultr|ovh|alibaba|cloudflare)\b",
-    re.I,
+    re.IGNORECASE,
 )
 
 
@@ -42,20 +46,20 @@ def _section() -> str:
     text = RUNBOOK.read_text(encoding="utf-8")
     start = text.find(SECTION)
     assert start != -1, f"{SECTION!r} not found in docs/runbook.md"
-    nxt = re.search(r"^## (?!#)", text[start + len(SECTION) :], flags=re.M)
+    nxt = re.search(r"^## (?!#)", text[start + len(SECTION) :], flags=re.MULTILINE)
     return text[start : start + len(SECTION) + nxt.start()] if nxt else text[start:]
 
 
 def _steps() -> list[Step]:
     section = _section()
-    chunks = re.split(r"^### (?=Step \d+ )", section, flags=re.M)[1:]
+    chunks = re.split(r"^### (?=Step \d+ )", section, flags=re.MULTILINE)[1:]
     steps: list[Step] = []
     for chunk in chunks:
         head, _, body = chunk.partition("\n")
         match = re.match(r"Step (\d+) [—-] (.+)", head.strip())
         assert match, f"bad step heading: {head!r}"
         step = Step(int(match.group(1)), match.group(2).strip(), body)
-        labels = list(re.finditer(r"^\*\*([^*\n]+)\*\*\s*$", body, flags=re.M))
+        labels = list(re.finditer(r"^\*\*([^*\n]+)\*\*\s*$", body, flags=re.MULTILINE))
         for i, label in enumerate(labels):
             end = labels[i + 1].start() if i + 1 < len(labels) else len(body)
             step.parts[label.group(1).strip()] = body[label.end() : end]
@@ -64,7 +68,7 @@ def _steps() -> list[Step]:
 
 
 def _fenced(block: str, lang: str) -> list[str]:
-    return re.findall(rf"```{lang}\n(.*?)```", block, flags=re.S)
+    return re.findall(rf"```{lang}\n(.*?)```", block, flags=re.DOTALL)
 
 
 class RunbookStructureTest(unittest.TestCase):
@@ -73,35 +77,61 @@ class RunbookStructureTest(unittest.TestCase):
 
     def test_steps_are_numbered_in_order_with_no_gaps(self) -> None:
         self.assertGreaterEqual(len(self.steps), 10)
-        self.assertEqual([s.number for s in self.steps], list(range(1, len(self.steps) + 1)))
+        self.assertEqual(
+            [s.number for s in self.steps], list(range(1, len(self.steps) + 1))
+        )
 
     def test_every_step_has_the_five_parts(self) -> None:
         for step in self.steps:
             for part in PARTS:
                 with self.subTest(step=step.number, part=part):
-                    self.assertIn(part, step.parts, f"step {step.number} lacks '{part}'")
-                    self.assertTrue(step.parts[part].strip(), f"step {step.number} '{part}' empty")
+                    self.assertIn(
+                        part, step.parts, f"step {step.number} lacks '{part}'"
+                    )
+                    self.assertTrue(
+                        step.parts[part].strip(), f"step {step.number} '{part}' empty"
+                    )
 
     def test_commands_verify_and_expected_output_are_in_code_blocks(self) -> None:
         for step in self.steps:
             with self.subTest(step=step.number):
-                self.assertTrue(_fenced(step.parts["Commands (run as admin)"], "bash"), "no bash block")
+                self.assertTrue(
+                    _fenced(step.parts["Commands (run as admin)"], "bash"),
+                    "no bash block",
+                )
                 verify = _fenced(step.parts["Verify"], "bash")
                 self.assertTrue(verify and verify[0].strip(), "no verification command")
-                self.assertTrue(_fenced(step.parts["Expected output"], "text"), "no expected output block")
+                self.assertTrue(
+                    _fenced(step.parts["Expected output"], "text"),
+                    "no expected output block",
+                )
 
     def test_lockout_steps_stop_and_check_and_keep_a_second_session(self) -> None:
-        found = [s for s in self.steps if any(w in s.title.lower() for w in LOCKOUT_TITLES)]
-        self.assertGreaterEqual(len(found), 3, "firewall, nftables and sshd steps must exist")
+        found = [
+            s for s in self.steps if any(w in s.title.lower() for w in LOCKOUT_TITLES)
+        ]
+        self.assertGreaterEqual(
+            len(found), 3, "firewall, nftables and sshd steps must exist"
+        )
         for step in found:
             with self.subTest(step=step.number, title=step.title):
-                self.assertIn("STOP AND CHECK", step.parts, "missing STOP AND CHECK marker")
-                self.assertRegex(step.parts["STOP AND CHECK"], r"second (session|terminal)")
+                self.assertIn(
+                    "STOP AND CHECK", step.parts, "missing STOP AND CHECK marker"
+                )
+                self.assertRegex(
+                    step.parts["STOP AND CHECK"], r"second (session|terminal)"
+                )
 
     def test_order_puts_lockout_risk_after_a_verified_admin_path(self) -> None:
         def number(word: str) -> int:
-            hits = [s.number for s in self.steps if word in s.title.lower()]
-            self.assertEqual(len(hits), 1, f"expected exactly one step with '{word}' in its title")
+            hits = [
+                s.number
+                for s in self.steps
+                if re.search(rf"\b{re.escape(word)}\b", s.title.lower())
+            ]
+            self.assertEqual(
+                len(hits), 1, f"expected exactly one step with '{word}' in its title"
+            )
             return hits[0]
 
         self.assertEqual(number("snapshot"), 1, "snapshot comes first")
@@ -110,7 +140,9 @@ class RunbookStructureTest(unittest.TestCase):
         self.assertLess(admin, number("firewall"))
         self.assertLess(number("firewall"), number("sshd"))
         self.assertLess(number("nftables"), number("sshd"))
-        self.assertLess(ops, number("sshd"), "ops-agent login is proven before sshd is hardened")
+        self.assertLess(
+            ops, number("sshd"), "ops-agent login is proven before sshd is hardened"
+        )
         self.assertLess(number("cgroup"), number("users"))
 
 
@@ -120,16 +152,27 @@ class RunbookContentTest(unittest.TestCase):
         self.steps = _steps()
 
     def test_selinux_stays_enforcing(self) -> None:
-        for bad in (r"setenforce\s+0", r"SELINUX=(disabled|permissive)", r"selinux=0", r"semanage\s+permissive"):
+        for bad in (
+            r"setenforce\s+0",
+            r"SELINUX=(disabled|permissive)",
+            r"selinux=0",
+            r"semanage\s+permissive",
+        ):
             self.assertNotRegex(self.section, bad)
         self.assertRegex(self.section, r"getenforce")
         self.assertRegex(self.section, r"Enforcing")
 
     def test_config_is_copied_from_the_repo_never_pasted_inline(self) -> None:
         commands = "\n".join(
-            block for s in self.steps for block in _fenced(s.parts["Commands (run as admin)"], "bash")
+            block
+            for s in self.steps
+            for block in _fenced(s.parts["Commands (run as admin)"], "bash")
         )
-        self.assertNotRegex(commands, r"<<-?\s*['\"]?\w+", "no heredocs: config comes from deploy/system/")
+        self.assertNotRegex(
+            commands,
+            r"<<-?\s*['\"]?\w+",
+            "no heredocs: config comes from deploy/system/",
+        )
         self.assertNotRegex(commands, r"\bcat\s*>", "no cat > file")
         for path in re.findall(r"\$D/([\w./@-]+)", commands):
             self.assertTrue(
@@ -139,37 +182,138 @@ class RunbookContentTest(unittest.TestCase):
 
     def test_every_deploy_file_is_installed_by_some_step(self) -> None:
         commands = "\n".join(
-            block for s in self.steps for block in _fenced(s.parts["Commands (run as admin)"], "bash")
+            block
+            for s in self.steps
+            for block in _fenced(s.parts["Commands (run as admin)"], "bash")
         )
         for path in sorted((REPO / "deploy" / "system").rglob("*")):
             if path.is_file():
                 rel = path.relative_to(REPO / "deploy" / "system").as_posix()
-                self.assertIn(rel, commands, f"deploy/system/{rel} is never installed by the runbook")
+                self.assertIn(
+                    rel,
+                    commands,
+                    f"deploy/system/{rel} is never installed by the runbook",
+                )
 
     def test_no_secret_files_are_created_and_none_are_in_env_vars(self) -> None:
         commands = "\n".join(
-            block for s in self.steps for block in _fenced(s.parts["Commands (run as admin)"], "bash")
+            block
+            for s in self.steps
+            for block in _fenced(s.parts["Commands (run as admin)"], "bash")
         )
-        self.assertNotRegex(commands, r"/etc/polaris/secrets/[\w.-]+", "no file is created inside secrets/")
-        self.assertNotRegex(self.section, r"(?i)\b(export|setenv)\s+\w*(TOKEN|SECRET|PASSWORD|API_KEY)\w*=")
+        self.assertNotRegex(
+            commands,
+            r"/etc/polaris/secrets/[\w.-]+",
+            "no file is created inside secrets/",
+        )
+        self.assertNotRegex(
+            self.section,
+            r"(?i)\b(export|setenv)\s+\w*(TOKEN|SECRET|PASSWORD|API_KEY)\w*=",
+        )
         self.assertRegex(self.section, r"never\s+(in\s+)?environment variables")
 
     def test_the_runbook_is_provider_neutral(self) -> None:
         hit = PROVIDERS.search(self.section)
-        self.assertIsNone(hit, f"provider-specific word in runbook: {hit.group(0) if hit else ''}")
+        self.assertIsNone(
+            hit, f"provider-specific word in runbook: {hit.group(0) if hit else ''}"
+        )
         self.assertRegex(self.section, r"(?i)with your provider")
 
     def test_placeholders_are_the_documented_fictional_ones(self) -> None:
-        for placeholder in ("<owner-public-key>", "<admin-public-key>", "example-host", "owner@example.com"):
+        for placeholder in (
+            "<owner-public-key>",
+            "<admin-public-key>",
+            "example-host",
+            "owner@example.com",
+        ):
             self.assertIn(placeholder, self.section)
 
     def test_provider_requirements_are_stated_as_requirements(self) -> None:
-        self.assertRegex(self.section, r"(?is)cloud firewall.{0,120}inbound\s+(port\s+)?22")
-        self.assertRegex(self.section, r"(?is)backup credentials.{0,160}create objects.{0,80}not\s+(read|list).{0,40}delete")
+        self.assertRegex(
+            self.section, r"(?is)cloud firewall.{0,120}inbound\s+(port\s+)?22"
+        )
+        self.assertRegex(
+            self.section,
+            r"(?is)backup credentials.{0,160}create objects.{0,80}not\s+(read|list).{0,40}delete",
+        )
 
     def test_distinct_admin_and_ops_keys_are_required(self) -> None:
-        self.assertRegex(self.section, r"(?is)separate.{0,40}key.{0,200}(admin).{0,200}ops-agent|ops-agent.{0,200}separate")
+        self.assertRegex(
+            self.section,
+            r"(?is)separate.{0,40}key.{0,200}(admin).{0,200}ops-agent|ops-agent.{0,200}separate",
+        )
         self.assertRegex(self.section, r"(?i)present in no other")
+
+    def _step_text(self, title_word: str) -> str:
+        match = [
+            s
+            for s in self.steps
+            if re.search(rf"\b{re.escape(title_word)}\b", s.title.lower())
+        ]
+        self.assertEqual(len(match), 1)
+        return match[0].body
+
+    def test_service_accounts_have_no_login_and_claude_svc_is_only_in_polaris_job(
+        self,
+    ) -> None:
+        """S1: the agent account shares no group with the account that owns the secrets."""
+        text = self._step_text("users")
+        useradd = {
+            m.group(1): m.group(0)
+            for m in re.finditer(r"useradd [^\n]*?(\S+)$", text, flags=re.MULTILINE)
+        }
+        for name in ("polaris", "claude-svc", "polaris-proxy"):
+            with self.subTest(account=name):
+                self.assertIn("--shell /sbin/nologin", useradd[name])
+        self.assertIn("--shell /bin/bash", useradd["ops-agent"])
+        self.assertIn("--groups polaris-job", useradd["claude-svc"])
+        self.assertNotRegex(
+            useradd["claude-svc"], r"polaris-read|--groups[^\n]*\bpolaris\b(?!-)"
+        )
+        self.assertIn("passwd -l ops-agent", text)
+
+    def test_folder_modes_match_the_decisions(self) -> None:
+        """S1: the secrets folder is 0700 polaris and the agent cannot enter /etc/polaris."""
+        text = self._step_text("folders")
+        expected = [
+            "711 polaris:polaris /srv/polaris",
+            "2750 polaris:polaris-read /srv/polaris/mirrors",
+            "750 polaris:polaris-job /srv/polaris/jobs",
+            "750 polaris:polaris /var/log/polaris",
+            "750 root:polaris /etc/polaris",
+            "700 polaris:polaris /etc/polaris/secrets",
+        ]
+        for line in expected:
+            self.assertIn(line, text)
+        secrets_lines = re.findall(
+            r"^.*install -d .*/etc/polaris/secrets$", text, flags=re.MULTILINE
+        )
+        self.assertEqual(
+            len(secrets_lines), 1, "exactly one command creates the secrets folder"
+        )
+        self.assertIn(
+            "-o polaris -g polaris -m 0700 /etc/polaris/secrets", secrets_lines[0]
+        )
+
+    def test_firewall_changes_runtime_first_then_makes_permanent(self) -> None:
+        step = next(
+            s for s in self.steps if re.search(r"\bfirewall\b", s.title.lower())
+        )
+        commands = step.parts[
+            "Commands (run as admin)"
+        ]  # not Undo, which may re-add services
+        self.assertIn("--zone=public --add-service=ssh", commands)
+        self.assertIn("--remove-service", commands)
+        self.assertLess(
+            commands.index("--remove-service"), commands.index("--runtime-to-permanent")
+        )
+        self.assertNotRegex(commands, r"--add-(port|service)=(?!ssh\b)")
+
+    def test_sshd_is_reloaded_not_restarted_and_checked_first(self) -> None:
+        text = self._step_text("sshd")
+        self.assertIn("sshd -t && sudo systemctl reload sshd", text)
+        self.assertNotRegex(text, r"systemctl\s+restart\s+sshd")
+        self.assertIn("sshd -T", text)
 
     def test_updates_are_manual_and_the_timer_is_masked(self) -> None:
         self.assertRegex(self.section, r"systemctl mask dnf-automatic")

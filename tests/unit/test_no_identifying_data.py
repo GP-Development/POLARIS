@@ -33,7 +33,9 @@ ALLOWED_IP = re.compile(
 )
 IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
-ALLOWED_EMAIL = re.compile(r"@(example\.(com|org|net)|users\.noreply\.github\.com|anthropic\.com)$")
+ALLOWED_EMAIL = re.compile(
+    r"@(example\.(com|org|net)|users\.noreply\.github\.com|anthropic\.com)$"
+)
 OCID = re.compile(r"ocid1\.[a-z0-9]+\.[a-z0-9-]*\.[a-z0-9-]*\.[a-z0-9]{20,}")
 PHONE = re.compile(r"(\+[0-9]{1,3}[ .-]?)?\(?[0-9]{3}\)?[ .-][0-9]{3}[ .-][0-9]{4}\b")
 ANTHROPIC_TOKEN = re.compile(r"sk-ant-[A-Za-z0-9_-]{8,}")
@@ -64,7 +66,9 @@ class NoIdentifyingDataTest(unittest.TestCase):
         out: list[tuple[str, int, str]] = []
         for path in _scanned_files():
             rel = path.relative_to(REPO).as_posix()
-            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for number, line in enumerate(
+                path.read_text(encoding="utf-8").splitlines(), 1
+            ):
                 out.append((rel, number, line))
         return out
 
@@ -97,7 +101,11 @@ class NoIdentifyingDataTest(unittest.TestCase):
             ("Anthropic token", ANTHROPIC_TOKEN),
         ):
             with self.subTest(pattern=label):
-                hits = [f"{rel}:{n}" for rel, n, line in self._each_line() if pattern.search(line)]
+                hits = [
+                    f"{rel}:{n}"
+                    for rel, n, line in self._each_line()
+                    if pattern.search(line)
+                ]
                 self._assert_none(label, hits)
 
     def test_no_ssh_keys_or_fingerprints(self) -> None:
@@ -107,7 +115,11 @@ class NoIdentifyingDataTest(unittest.TestCase):
             ("SSH key fingerprint", SSH_FINGERPRINT),
         ):
             with self.subTest(pattern=label):
-                hits = [f"{rel}:{n}" for rel, n, line in self._each_line() if pattern.search(line)]
+                hits = [
+                    f"{rel}:{n}"
+                    for rel, n, line in self._each_line()
+                    if pattern.search(line)
+                ]
                 self._assert_none(label, hits)
 
     def test_the_detectors_actually_detect(self) -> None:
@@ -117,10 +129,12 @@ class NoIdentifyingDataTest(unittest.TestCase):
         self.assertIsNone(SSH_PUBLIC_KEY.search("restrict,pty <owner-public-key>"))
         self.assertTrue(PRIVATE_KEY_BLOCK.search("-----BEGIN OPENSSH PRIVATE KEY-----"))
         # Built from fragments so this file itself holds no real-looking literal (S12 hook).
-        public_ip = ".".join(["8", "8", "8", "8"])
+        public_ip = ".".join(map(str, (8, 8, 8, 8)))
         real_mail = "someone" + "@" + "real-company" + ".io"
         self.assertTrue(IPV4.search(public_ip) and not ALLOWED_IP.match(public_ip))
-        self.assertTrue(ALLOWED_IP.match("192.0.2.10") and ALLOWED_IP.match("127.0.0.1"))
+        self.assertTrue(
+            ALLOWED_IP.match("192.0.2.10") and ALLOWED_IP.match("127.0.0.1")
+        )
         self.assertTrue(EMAIL.search(real_mail) and not ALLOWED_EMAIL.search(real_mail))
         self.assertTrue(ALLOWED_EMAIL.search("owner@example.com"))
         self.assertTrue(OCID.search("ocid1.instance.oc1." + "." + "a" * 30))
