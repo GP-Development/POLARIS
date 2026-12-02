@@ -60,6 +60,7 @@ class HeaderTest(unittest.TestCase):
         ("squid/squid.conf", "#"),
         ("squid/squid.service.d/10-polaris-proxy.conf", "#"),
         ("systemd/polaris-job@.service", "#"),
+        ("polkit/50-polaris-jobs.rules", "//"),
         ("postgresql/polaris.conf", "#"),
         ("postgresql/pg_hba.conf", "#"),
         ("postgresql/pg_ident.conf", "#"),
@@ -390,6 +391,123 @@ class JobUnitTest(unittest.TestCase):
         for _, key, value in self.settings:
             self.assertNotIn("secrets", value, key)
             self.assertNotRegex(value, r"(?i)token|password|sk-ant-|ghp_", key)
+
+
+class PolkitRuleStaticTest(unittest.TestCase):
+    """S1 + S11: the polkit rule that lets `polaris` start and stop job units, and nothing else.
+
+    Static shape only: these read the rule as text and pin every literal in it. The
+    allow/refuse logic itself is run by PolkitRuleExecTest in test_host_config_parsers.py.
+    Neither proves polkitd on the real host loads or applies the rule; that is T-057 and
+    the M0 exit test (tests/invariants/m0.sh).
+    """
+
+    REL = "polkit/50-polaris-jobs.rules"
+    INSTALL_PATH = "/etc/polkit-1/rules.d/50-polaris-jobs.rules"
+    ACTION = "org.freedesktop.systemd1.manage-units"
+    # The one pattern a unit name must match (ADR 0010). Anchored, no flags.
+    PATTERN = r"/^polaris-job@[a-z0-9][a-z0-9-]{0,63}\.service$/"
+
+    def setUp(self) -> None:
+        self.text = _read(self.REL)
+        self.code = "\n".join(_active(self.REL, "//"))
+
+    def test_header_names_both_invariants_and_the_install_path(self) -> None:
+        header = _header_comment(self.REL, "//")
+        self.assertRegex(header, r"\bS1\b")
+        self.assertRegex(header, r"\bS11\b")
+        self.assertIn("[privileged file]", header)
+        self.assertIn(self.INSTALL_PATH, header)
+        self.assertRegex(header, r"(?i)runbook")
+
+    def test_only_whole_line_comments(self) -> None:
+        # A `//` after code could hide a changed line from the checks below.
+        self.assertNotIn("//", self.code)
+        self.assertNotIn("/*", self.text)
+
+    def test_exactly_one_rule_and_exactly_one_yes(self) -> None:
+        self.assertEqual(self.code.count("polkit.addRule("), 1)
+        self.assertEqual(self.code.count("polkit.Result.YES"), 1)
+        for forbidden in ("AUTH_", "Result.NO", "NOT_HANDLED"):
+            self.assertNotIn(forbidden, self.code)
+
+    def test_every_return_is_yes_or_no_decision(self) -> None:
+        # Fall-through, never an explicit NO and never an authentication prompt: every
+        # refusal is `return null;` (ADR 0010), so no other rule is overridden.
+        returns = re.findall(r"\breturn\b[^;]*;", self.code)
+        self.assertGreaterEqual(len(returns), 2)
+        for statement in returns:
+            self.assertIn(statement, ("return null;", "return polkit.Result.YES;"))
+
+    def test_the_literals_are_exact(self) -> None:
+        self.assertIn(f'action.id !== "{self.ACTION}"', self.code)
+        self.assertEqual(self.code.count('"polaris"'), 1)
+        self.assertIn('subject.user !== "polaris"', self.code)
+        self.assertIn('action.lookup("unit")', self.code)
+        self.assertIn('action.lookup("verb")', self.code)
+        self.assertEqual(self.code.count('"start"'), 1)
+        self.assertEqual(self.code.count('"stop"'), 1)
+        verbs = re.findall(r'(?<!typeof )\bverb\s*(?:!==|===)\s*"([^"]*)"', self.code)
+        self.assertEqual(sorted(verbs), ["start", "stop"])
+        # Strict comparison only: `==` would coerce types.
+        self.assertNotRegex(self.code, r"(?<![!=<>])==(?!=)")
+        self.assertNotRegex(self.code, r"!=(?!=)")
+
+    def test_the_unit_pattern_is_the_one_in_the_adr_and_has_no_flags(self) -> None:
+        literals = re.findall(r"/\^[^/\n]*\$/[a-z]*", self.code)
+        self.assertEqual(literals, [self.PATTERN])
+        self.assertIn(f"{self.PATTERN}.test(unit)", self.code)
+        self.assertNotIn("*", self.PATTERN)  # nothing in the pattern is open-ended
+        for regex_call in ("new RegExp", "RegExp(", ".match(", ".search(", ".replace("):
+            self.assertNotIn(regex_call, self.code)
+
+    def test_both_details_must_be_strings_before_they_are_used(self) -> None:
+        self.assertIn('typeof unit !== "string"', self.code)
+        self.assertIn('typeof verb !== "string"', self.code)
+
+    def test_the_lookup_is_guarded_by_try_and_catch(self) -> None:
+        # A lookup that throws must end in `return null;`, never in an uncaught error.
+        self.assertEqual(self.code.count("try {"), 1)
+        self.assertEqual(self.code.count("catch ("), 1)
+
+    def test_nothing_that_runs_code_or_a_command(self) -> None:
+        for forbidden in (
+            "eval",
+            "Function(",
+            "polkit.spawn",
+            "require",
+            "import",
+            "process",
+            "setTimeout",
+            "polkit.log",
+        ):
+            with self.subTest(word=forbidden):
+                self.assertNotIn(forbidden, self.code)
+
+    def test_plain_es5_only(self) -> None:
+        # polkit's own JavaScript engine on the host may differ from the one the tests
+        # use, so only syntax every engine accepts is allowed.
+        for pattern in (
+            r"\blet\b",
+            r"\bconst\b",
+            r"=>",
+            r"`",
+            r"\bclass\b",
+            r"\basync\b",
+            r"\bawait\b",
+            r"\.\.\.",
+            r"\bSymbol\b",
+            r"\.(?:startsWith|endsWith|includes|padStart|padEnd|repeat|trimStart|trimEnd)\(",
+        ):
+            with self.subTest(pattern=pattern):
+                self.assertNotRegex(self.code, pattern)
+
+    def test_no_secret_or_identifying_value(self) -> None:
+        # S12 and S1: a rule is public config; no secret path, token or real name.
+        self.assertNotRegex(self.text, r"(?i)secrets|token|password|sk-ant-|ghp_")
+        self.assertNotRegex(
+            self.text, r"[\w.+-]+@(?!example\.com)[\w-]+\.(?:com|org|net|io|dev)\b"
+        )
 
 
 class SshdTest(unittest.TestCase):

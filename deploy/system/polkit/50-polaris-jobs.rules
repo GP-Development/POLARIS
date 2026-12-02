@@ -1,0 +1,62 @@
+// POLARIS polkit rule: the account `polaris` may start and stop agent job units, and nothing else.   [privileged file]
+// Installed to /etc/polkit-1/rules.d/50-polaris-jobs.rules by docs/runbook.md, "Host hardening (M0)",
+// step 14. Owned by root, mode 0644, so `polaris` can read it but never change it.
+//
+// Serves: S1 (a coding agent runs only inside the sandboxed unit polaris-job@.service, started by
+// name, never as an unsandboxed command) and S11 (the privilege boundary of the orchestrator account:
+// the only thing it may ask systemd to do is start or stop a job unit). This is NOT the ops-agent
+// half of S11 (the sudoers lines and agent-ops script are a later M0 step).
+//
+// It protects the host from a buggy or compromised orchestrator. Without it, `polaris` would need
+// sudo or a broad rule to run a job, and could then start, stop or reload any unit on the machine.
+//
+// The rule says YES only when ALL of these are true, each compared exactly (no coercion, no
+// case folding, no trimming):
+//  1. the action is org.freedesktop.systemd1.manage-units (enable, mask and daemon-reload are other
+//     action IDs, so this rule never sees them);
+//  2. the user is exactly "polaris";
+//  3. systemd passed both the `unit` and `verb` details as strings;
+//  4. the verb is exactly "start" or "stop" (not restart, reload, kill, try-restart, freeze ...);
+//  5. the unit name matches ^polaris-job@[a-z0-9][a-z0-9-]{0,63}\.service$ . The instance is the job
+//     ID: 1 to 64 characters of a-z, 0-9 and "-", not starting with "-". Dots, slashes, uppercase,
+//     whitespace and NUL cannot match, so an empty instance, a dotted one such as "..", a drop-in
+//     folder name ending in .service.d, and anything containing a slash are all refused.
+//     The roadmap says polaris-job@*.service; this is deliberately narrower (ADR 0010, ADR 0009).
+//     The job runner and executor (M1, T-102 and T-103) must generate IDs that fit this pattern.
+//
+// Anything else returns null: "no decision". polkit then falls through to its default, which for
+// a service account with no login session and no authentication agent is a refusal. The rule never
+// says NO (that would override a rule the admin may add on purpose) and never says "authenticate".
+// If systemd does not pass `unit` or `verb`, or lookup fails, the answer is null: it fails closed.
+//
+// Plain ES5 on purpose: polkit's JavaScript engine on the host may differ from the one the tests
+// use. Whole-line comments only. A later restart of polaris.service is T-056, not this file.
+// Tested in tests/unit/test_host_config_static.py (PolkitRuleStaticTest) and
+// tests/unit/test_host_config_parsers.py (PolkitRuleExecTest). Whether polkitd on the real host
+// loads and applies the rule is proven only on that host (T-057, then the M0 exit test).
+polkit.addRule(function (action, subject) {
+    var unit;
+    var verb;
+    try {
+        if (action.id !== "org.freedesktop.systemd1.manage-units") {
+            return null;
+        }
+        if (subject.user !== "polaris") {
+            return null;
+        }
+        unit = action.lookup("unit");
+        verb = action.lookup("verb");
+        if (typeof unit !== "string" || typeof verb !== "string") {
+            return null;
+        }
+        if (verb !== "start" && verb !== "stop") {
+            return null;
+        }
+        if (!/^polaris-job@[a-z0-9][a-z0-9-]{0,63}\.service$/.test(unit)) {
+            return null;
+        }
+    } catch (error) {
+        return null;
+    }
+    return polkit.Result.YES;
+});
