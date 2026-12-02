@@ -1,6 +1,6 @@
 # 0004 — System updates: by hand, all updates, timers masked
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-02
 - Roadmap step: M0, "Host and users", second line ("Automatic security updates"); build step `m0/01-host-runbook`
 

@@ -1,6 +1,16 @@
+---
+doc_id: session-loop
+title: "Working with Claude Code"
+status: authoritative
+owns: How each build step goes from TODO to merged PR
+update_when: The review, hook or pull request process changes
+depends_on: []
+governs: [scripts/hooks/**]
+---
+
 # Working with Claude Code on POLARIS
 
-How each build step goes from roadmap checkbox to merged PR. The aim is a system the
+How each build step goes from TODO to merged PR. The aim is a system the
 owner understands completely, so the owner reviews every plan and merges every PR.
 
 ## Where Claude Code runs
@@ -32,6 +42,10 @@ must never be committed.
    verify" commands, and merge. Claude Code never merges.
 5. **Privileged files** — if the PR touched `deploy/system/`, apply it by hand as admin.
 
+Every commit also runs the documentation check (`scripts/docsync.py check --staged`,
+from the same hook). If it says a doc is STALE, re-read the doc and review it with a note;
+the rules are in `docs/documentation-system.md` and `CLAUDE.md` section 6.
+
 At the end of a milestone: run its exit test, then `polaris trace` one real task and
 explain every handoff without notes. Anything you cannot explain is a defect; fix it
 before moving on.
@@ -41,8 +55,9 @@ before moving on.
 **Start a step**
 
 ```text
-Read CLAUDE.md, then docs/plan/roadmap.md section "<M1>" and the docs it points to.
-We are doing <M1 step 3: mirror manager> only.
+Read CLAUDE.md, run `python3 scripts/docsync.py status` and `check`, then read the TODO
+<T-NNN> (docs/todo/), the roadmap section it points to, and the docs it points to.
+We are doing that TODO only.
 Plan mode: propose the files, the tests you will write first, the security controls
 involved (with invariant numbers), and any choice the roadmap does not make.
 Do not write code until I approve.
@@ -76,7 +91,12 @@ YYYY-MM-DD`. You (not Claude Code) set it to today whenever you compare the two 
 they agree. `scripts/check_roadmap.py` warns after 30 days and fails if the line is
 missing or in the future.
 
-**Ticking a box.** A ticked box needs `(test: tests/...::name)` or, for things only you
-can verify, `(human: ...)`; see the roadmap's "Checkbox rule" and ADR 0001. The same
-script runs in the pre-commit hook and in CI. Never tick a box with a `human:` marker
-on the owner's behalf.
+**Roadmap boxes are frozen.** Progress is recorded in TODOs (ADR 0008), so no box is
+ticked any more. The roadmap checks (ADR 0001) still run from the same hook and CI and
+guard the file as it is. A ticked box would still need `(test: ...)` or `(human: ...)`
+evidence, and Claude Code never adds a `human:` marker for the owner.
+
+**Work tracking.** One file per item in `docs/todo/`, created with `docsync new-todo`.
+Set it `in_progress` when you start, `done` only when what it produces exists and its
+docs are reviewed, and `dropped` (with the reason) instead of deleting it. `docsync
+status` warns about items in flight for more than 30 days.

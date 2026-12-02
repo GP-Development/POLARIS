@@ -1,3 +1,13 @@
+---
+doc_id: security-controls
+title: "Security controls register"
+status: authoritative
+owns: The invariants S1 to S12 and the one log of every control that enforces them
+update_when: A security control is added, changed or removed
+depends_on: []
+governs: [scripts/hooks/**, .github/workflows/**, .claude/settings.json, .gitignore]
+---
+
 # Security controls register
 
 Every security control in POLARIS has a row here: what it is, where it is enforced,
@@ -28,9 +38,20 @@ Add one row per control as it is built. Keep rows short; link to code and tests.
 | Control | Invariant(s) | Enforced by (file or setting) | Test | Added in |
 | --- | --- | --- | --- | --- |
 | Pre-commit identity check | S12 | `scripts/hooks/pre-commit` + local denylist outside the repo | Commit a fixture email; the commit is blocked | Repo setup |
-| Claude Code permission rules | S1, S12 (defence in depth) | `.claude/settings.json` | Ask Claude Code to read `~/.ssh`; it is refused | Repo setup |
+| Claude Code permission rules | S1, S12 (defence in depth) | `.claude/settings.json`: deny reading `~/.ssh`, `/etc/polaris/secrets` (written `//etc/...`: a single `/` means project-relative), `.env*`; deny editing the docsync ledger; deny force-push and `--no-verify`. Bash rules match the usual spelling of a command only, so they reduce mistakes and are not a boundary | Static: `tests/unit/test_repo_hygiene.py::ClaudeSettingsTest` (file parses, every deny rule present, no other keys). Behaviour (ask Claude Code to read `~/.ssh`; it is refused) is a manual check, not yet automated. | Repo setup; file added in the docs-hygiene step |
+| Secrets-shaped files stay untracked | S12, secrets handling | `.gitignore` (`.env`, `.env.*`, `!.env.example`, `denylist.txt`) | `tests/unit/test_repo_hygiene.py::GitignoreTest` (lines present; no tracked env file except the example) | Docs-hygiene step |
+| Cited files must exist | Process integrity; supports honest controls | `tests/unit/test_repo_hygiene.py::CitedPathsExistTest` over `CLAUDE.md` and this file; explicit `PLANNED` list for files cited before they exist | The test itself; `PlannedPathsTest` fails when a planned file appears, so the list cannot go stale | Docs-hygiene step |
 | Human-merge only, PR template | S5 | Repo process; ruleset from M0 | Bot PR cannot merge without approval | Repo setup |
 | Roadmap evidence check (process integrity; not one of S1–S12) | none; supports S5 review by keeping progress claims honest | `scripts/check_roadmap.py`, run by `scripts/hooks/pre-commit` and `.github/workflows/roadmap-check.yml`; read-only, no code execution, path containment | `tests/unit/test_check_roadmap.py`: `..`, absolute path and symlink escape rejected | Process step, ADR 0001 |
+| docsync engine is standard-library only, runs no shell, evals nothing | S12 (supports); process integrity | `scripts/docsync.py` `self-test` (AST audit of its own imports and calls); `.github/workflows/docs-check.yml` installs nothing | `tests/unit/test_docsync.py::SelfTestTest` (injected `import socket`, `eval`, `shell=True`, `os.system` are caught) | ADR 0007 |
+| docsync only runs `git`, safely, and treats every path as untrusted | S3 (same habit: never trust a path), S12 | `scripts/docsync.py` (`git()`, `path_error`, `safe_join`, atomic writes) | `tests/unit/test_docsync.py::PathSafetyTest` (`..`, absolute, symlink escape, bad slugs rejected) | ADR 0007 |
+| Secret scan on every commit and in CI; output redacted; allowlist keyed by value hash and path | S12 | `scripts/docsync.py` `scan_secrets`; `scripts/hooks/pre-commit` (staged blobs); `.github/workflows/docs-check.yml` | `tests/unit/test_docsync.py::SecretScanTest` (every pattern, no full value printed, scoped allowlist, zero files fails, staged reads the index) | ADR 0007 |
+| Workflows must be least-privilege: `permissions:` block, no `pull_request_target`, actions pinned to a full SHA | S7 (supports) | `scripts/docsync.py` `check_workflows` | `tests/unit/test_docsync.py::WorkflowTest` | ADR 0007 |
+| Documentation staleness is a failed check; only a named, noted review clears it; accepted ADRs are immutable | S5 (review stays visible in diffs) | `scripts/docsync.py`; ledger `docs/.docsync-state.json`; Claude Code denied edits to the ledger in `.claude/settings.json` | `tests/unit/test_docsync.py::StalenessTest`, `AdrTest`; deny rule in `tests/unit/test_repo_hygiene.py::ClaudeSettingsTest` | ADR 0006 |
+| docsync runs in the pre-commit hook, in CI and as Claude Code hooks (sync after edits, check before stopping) | S12, S5 | `scripts/hooks/pre-commit`; `.github/workflows/docs-check.yml`; `.claude/settings.json` hooks | CI job `docs-check`; `ClaudeSettingsTest::test_docsync_hooks`; the hook was run by hand on staged files in the wiring commit | ADR 0006 |
+| TODO inputs are untrusted: `produces` paths, ids and slugs are validated; the `roadmap` link is compared to heading text and never used as a path | S12 (same path rule as every other path) | `scripts/docsync.py` `load_todos`, `validate_todos`, `cmd_new_todo` | `tests/unit/test_docsync.py::TodoTest::test_shape_errors`, `test_new_todo_rejects_bad_input` (`..`, absolute path, bad slug, quotes, newline, bad priority) | ADR 0008 |
+| TODO ids are permanent and deleting a TODO fails, so the reason for dropping work is never lost | S5 (progress claims stay reviewable) | `scripts/docsync.py` ledger `todo_ids` | `tests/unit/test_docsync.py::TodoTest::test_ids_are_never_reused_and_deletion_fails` | ADR 0008 |
+| A TODO cannot be `done` on top of an unreviewed or draft doc, a missing file or an unresolvable blocker | S5 | `scripts/docsync.py` `validate_todos`, `reconcile_ledger` (review gate on `reviewed_fingerprint`) | `tests/unit/test_docsync.py::TodoTest::test_done_needs_a_review_of_every_produced_doc`, `test_done_requires_produces_to_exist_and_not_be_draft`, `test_blocked_requires_resolvable_blockers` | ADR 0008 |
 
 ### Host hardening (M0 step 1: `docs/runbook.md`, "Host hardening (M0)")
 

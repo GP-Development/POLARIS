@@ -127,7 +127,9 @@ class NoIdentifyingDataTest(unittest.TestCase):
         fake_key = "ssh-ed25519 " + "A" * 40
         self.assertTrue(SSH_PUBLIC_KEY.search(fake_key))
         self.assertIsNone(SSH_PUBLIC_KEY.search("restrict,pty <owner-public-key>"))
-        self.assertTrue(PRIVATE_KEY_BLOCK.search("-----BEGIN OPENSSH PRIVATE KEY-----"))
+        self.assertTrue(
+            PRIVATE_KEY_BLOCK.search("-----BEGIN OPENSSH " + "PRIVATE KEY-----")
+        )
         # Built from fragments so this file itself holds no real-looking literal (S12 hook).
         public_ip = ".".join(map(str, (8, 8, 8, 8)))
         real_mail = "someone" + "@" + "real-company" + ".io"

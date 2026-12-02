@@ -7,14 +7,14 @@ example-project, example-repo, example-host, owner@example.com.
 
 ## Summary
 
-What changed and why, in a few sentences. Roadmap step: `mN/NN-short-name`.
+What changed and why, in a few sentences. Step: `mN/NN-short-name`. TODO: `T-NNN`.
 
 ## Roadmap step and invariants
 
-- Roadmap lines this serves (quote them):
+- TODO(s) this serves, and the roadmap section each points to (quote the lines):
 - Invariants (S1 to S12) this serves, or "none, because ...":
-- Roadmap boxes ticked: none / list them, each with `(test: ...)` evidence. Never add a
-  `(human: ...)` marker; only the owner does.
+- TODO status changes: list them (`in_progress`, `done`, `dropped`). Roadmap boxes are
+  frozen: do not tick any.
 
 ## Security, said out loud
 
@@ -50,7 +50,7 @@ Residual risks and accepted trade-offs:
 | Design choice the roadmap did not make | `docs/adr/NNNN-title.md` | |
 | Setup, recovery or operations | `docs/runbook.md` | |
 | New config key | `config.example.toml`, with a comment | |
-| Roadmap checkbox completed | tick it in `docs/plan/roadmap.md` | |
+| Work started, finished or dropped | its `docs/todo/T-NNN-*.md` file | |
 
 ## Decisions the roadmap did not make
 

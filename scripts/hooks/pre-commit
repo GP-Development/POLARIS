@@ -29,6 +29,29 @@ if git diff --cached --name-only | grep -qx 'docs/plan/roadmap.md'; then
   fi
 fi
 
+# Documentation checks (docs/documentation-system.md): generated files current, links
+# resolve, no STALE docs, and a secret scan of the STAGED content. Runs on every commit
+# because any file can matter. If python3 is missing the commit is refused, not waved
+# through unchecked.
+repo_root="$(git rev-parse --show-toplevel)"
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "pre-commit: python3 not found; refusing to commit unverified." >&2
+  exit 1
+fi
+if ! python3 "$repo_root/scripts/docsync.py" check --staged; then
+  cat >&2 <<'MSG'
+
+pre-commit: documentation check failed.
+  * Generated file out of date?  python3 scripts/docsync.py sync   (then git add)
+  * STALE?  Re-read the doc, fix it, then review with --by and --note.
+            If you cannot tell whether it is true: draft + a roadmap box, not review.
+  * Secret found?  Remove it from the file AND rotate the credential. A committed
+            secret is treated as leaked even if never pushed.
+Never bypass with --no-verify.
+MSG
+  exit 1
+fi
+
 # Only the lines being added, without the diff's own "+++" file headers.
 added="$(git diff --cached --no-color --unified=0 --diff-filter=ACMR \
   | grep -E '^\+' | grep -vE '^\+\+\+ ' || true)"

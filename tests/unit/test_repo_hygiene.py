@@ -1,0 +1,188 @@
+"""Repo hygiene: the files our rules and controls register point at must exist.
+
+Three things have to stay true, because a document that claims a control or a file that
+is not there is worse than no document (it gives false comfort):
+
+1. `.gitignore` keeps secrets-shaped files out of git (supports S12 and secrets handling).
+2. `.claude/settings.json` exists, parses, and denies the reads and commands that
+   `docs/security/controls.md` says it denies (defence in depth for S1 and S12; it is
+   not the security boundary, see the note in controls.md).
+3. Every repo path that `CLAUDE.md` or `docs/security/controls.md` cites in backticks
+   exists. This is the check that would have caught the two gaps above.
+
+The test reads text and JSON only. It never imports or runs what the docs point at.
+Fictional fixtures only (S12). Standard-library unittest; pytest collects it too.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+
+# Backticked tokens that look like repo paths. Placeholders (<x>, NNNN, *) are skipped
+# because they name a pattern, not a file.
+CITED_ROOTS = ("docs/", "scripts/", "tests/", "deploy/", ".claude/", ".github/")
+CITED_FILES = ("CLAUDE.md", "config.example.toml")
+
+# Paths the docs cite on purpose before they exist. Each needs a reason. An entry whose
+# file now exists must be removed (test_planned_paths_are_still_planned), so this list
+# cannot quietly become a place to hide missing files.
+PLANNED = {
+    "tests/invariants/m0.sh": "M0 exit test; written in a later M0 step (roadmap, M0 exit test)",
+    "config.example.toml": "created with the first config key (CLAUDE.md section 4)",
+}
+CHECKED_DOCS = ("CLAUDE.md", "docs/security/controls.md")
+BACKTICKED = re.compile(r"`([^`\n]+)`")
+
+# Deny rules the controls register relies on. Matched as exact strings so a typo or an
+# accidental weakening shows up as a failure instead of a silent gap.
+REQUIRED_DENY = (
+    "Read(~/.ssh/**)",
+    "Read(//etc/polaris/secrets/**)",  # `//` = absolute path; a single `/` is project-relative
+    "Read(./.env)",
+    "Read(./.env.*)",
+    "Edit(/docs/.docsync-state.json)",  # the review ledger changes only via docsync
+    "Write(/docs/.docsync-state.json)",
+    "Bash(git push --force:*)",
+    "Bash(git push -f:*)",
+    "Bash(git commit --no-verify:*)",
+    "Bash(git commit -n:*)",
+)
+
+
+def _tracked_files() -> list[str]:
+    out = subprocess.run(
+        ["git", "-c", "core.fsmonitor=false", "ls-files", "-z"],
+        cwd=REPO,
+        capture_output=True,
+        check=True,
+        shell=False,
+        timeout=30,
+    ).stdout
+    return [p for p in out.decode("utf-8").split("\0") if p]
+
+
+class GitignoreTest(unittest.TestCase):
+    def test_gitignore_blocks_env_files(self) -> None:
+        path = REPO / ".gitignore"
+        self.assertTrue(path.is_file(), ".gitignore is missing")
+        lines = {ln.strip() for ln in path.read_text(encoding="utf-8").splitlines()}
+        for required in (".env", ".env.*", "!.env.example"):
+            self.assertIn(required, lines, f".gitignore must contain {required!r}")
+
+    def test_no_tracked_env_file_except_the_example(self) -> None:
+        bad = [
+            p
+            for p in _tracked_files()
+            if re.fullmatch(r"(?:.*/)?\.env(\..*)?", p)
+            and not p.endswith(".env.example")
+        ]
+        self.assertEqual(bad, [], "tracked env files must be named .env.example")
+
+
+class ClaudeSettingsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.path = REPO / ".claude" / "settings.json"
+        self.assertTrue(self.path.is_file(), ".claude/settings.json is missing")
+        self.data = json.loads(self.path.read_text(encoding="utf-8"))
+
+    def test_deny_rules_present(self) -> None:
+        deny = self.data.get("permissions", {}).get("deny", [])
+        self.assertIsInstance(deny, list)
+        for rule in REQUIRED_DENY:
+            self.assertIn(rule, deny, f"missing deny rule {rule}")
+
+    def test_only_known_top_level_keys(self) -> None:
+        # Any other key (env, allow-list, more hooks) is a new control and needs its own
+        # row in docs/security/controls.md and its own test.
+        self.assertEqual(set(self.data), {"permissions", "hooks"})
+        self.assertEqual(set(self.data["permissions"]), {"deny"})
+        self.assertEqual(set(self.data["hooks"]), {"PostToolUse", "Stop"})
+
+    def test_docsync_hooks(self) -> None:
+        post = self.data["hooks"]["PostToolUse"][0]
+        self.assertEqual(post["matcher"], "Write|Edit|MultiEdit|NotebookEdit")
+        cmd = post["hooks"][0]["command"]
+        self.assertIn("docsync.py", cmd)
+        self.assertIn(" sync ", cmd)
+        self.assertIn("exit 2", cmd)  # exit 2 is how a PostToolUse hook shows stderr
+        stop = self.data["hooks"]["Stop"][0]["hooks"][0]["command"]
+        self.assertIn("docsync.py", stop)
+        self.assertIn(" check ", stop)
+        self.assertIn(
+            "exit 2", stop
+        )  # exit 2 stops Claude from finishing on a red tree
+
+    def test_no_secrets_or_identifying_values(self) -> None:
+        text = self.path.read_text(encoding="utf-8")
+        self.assertNotRegex(text, r"sk-ant-[A-Za-z0-9_-]{8,}")
+        self.assertNotRegex(text, r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+
+
+class CitedPathsExistTest(unittest.TestCase):
+    def _cited(self, doc: str) -> list[tuple[int, str]]:
+        found: list[tuple[int, str]] = []
+        text = (REPO / doc).read_text(encoding="utf-8")
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            for token in BACKTICKED.findall(line):
+                token = token.split("::", 1)[0].rstrip(".,;:)")
+                if any(ch in token for ch in "<>* ") or "NNNN" in token:
+                    continue
+                if token.startswith(CITED_ROOTS) or token in CITED_FILES:
+                    found.append((lineno, token))
+        return found
+
+    def test_something_is_checked(self) -> None:
+        # A check with nothing to check looks the same as a clean one.
+        for doc in CHECKED_DOCS:
+            self.assertTrue(self._cited(doc), f"no paths found in {doc}")
+
+    def test_cited_paths_exist(self) -> None:
+        missing: list[str] = []
+        for doc in CHECKED_DOCS:
+            for lineno, token in self._cited(doc):
+                rel = Path(token)
+                if rel.is_absolute() or ".." in rel.parts:
+                    missing.append(f"{doc}:{lineno}: unsafe path {token}")
+                    continue
+                target = (REPO / rel).resolve()
+                try:
+                    target.relative_to(REPO)
+                except ValueError:
+                    missing.append(f"{doc}:{lineno}: escapes the repo: {token}")
+                    continue
+                if token in PLANNED:
+                    continue
+                if not target.exists():
+                    missing.append(f"{doc}:{lineno}: {token} does not exist")
+        self.assertEqual(missing, [], "\n" + "\n".join(missing))
+
+
+class PlannedPathsTest(unittest.TestCase):
+    def test_planned_paths_are_still_planned(self) -> None:
+        built = [p for p in PLANNED if (REPO / p).exists()]
+        self.assertEqual(built, [], f"now built; remove from PLANNED: {built}")
+
+    def test_planned_paths_have_reasons(self) -> None:
+        for path, reason in PLANNED.items():
+            self.assertGreaterEqual(len(reason), 10, f"give {path} a real reason")
+
+
+class DataFlowDocTest(unittest.TestCase):
+    def test_data_flow_doc_exists_and_says_what_is_built(self) -> None:
+        path = REPO / "docs" / "architecture" / "data-flow.md"
+        self.assertTrue(path.is_file(), "docs/architecture/data-flow.md is missing")
+        text = path.read_text(encoding="utf-8")
+        body = text.split("\n---\n", 1)[-1]  # skip front matter
+        self.assertRegex(body, r"(?m)^# ", "needs a top-level heading")
+        self.assertIn("## Flows built so far", text)
+        self.assertIn("## How to update this file", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

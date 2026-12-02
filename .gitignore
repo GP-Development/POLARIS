@@ -1,0 +1,18 @@
+# Secrets-shaped files never go into git (S12, secrets handling).
+# Real secrets live in /etc/polaris/secrets/ on the host, not in the repo, so there is
+# no reason for a .env file to be tracked. The example file is the one exception.
+.env
+.env.*
+!.env.example
+
+# Private denylist for the S12 pre-commit hook. It lives outside the repo by design;
+# this line only stops a copy dropped inside the repo from being committed.
+denylist.txt
+
+# Python build and tool caches.
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.venv/

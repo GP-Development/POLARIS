@@ -1,0 +1,144 @@
+{
+  "adr_ids": [
+    "0001",
+    "0002",
+    "0003",
+    "0004",
+    "0005",
+    "0006",
+    "0007",
+    "0008"
+  ],
+  "adrs": {
+    "0001": "77eb3150bf8d72c8",
+    "0002": "b9d1e285797d9ddb",
+    "0003": "3e5dfc12f2b26c13",
+    "0004": "add90935e36b33c8",
+    "0005": "e9d6ddadb0697d40",
+    "0006": "f310c6f5f6375e11",
+    "0007": "612563ee999681f2",
+    "0008": "3b8bc85f4fb1b930"
+  },
+  "docs": {
+    "claude-rules": {
+      "fingerprint": "30a1847a68f1ea42",
+      "last_review": {
+        "by": "bootstrap",
+        "date": "2026-12-02",
+        "note": "registered on creation"
+      },
+      "path": "CLAUDE.md",
+      "reviewed_fingerprint": null,
+      "verified_against": {}
+    },
+    "data-flow": {
+      "fingerprint": "50c4725a07772c19",
+      "last_review": {
+        "by": "bootstrap",
+        "date": "2026-12-02",
+        "note": "registered on creation"
+      },
+      "path": "docs/architecture/data-flow.md",
+      "reviewed_fingerprint": null,
+      "verified_against": {
+        "path:deploy/system/nftables/**": "f2be831dc052b5e8",
+        "path:deploy/system/squid/**": "a37b98043238eaf1"
+      }
+    },
+    "documentation-system": {
+      "fingerprint": "c9187c2dcd62f967",
+      "last_review": {
+        "by": "claude-code",
+        "date": "2026-12-02",
+        "note": "Re-read the spec against scripts/docsync.py and tests/unit/test_docsync.py after adding the TODO protocol: amendment 7 (roadmap key, review gate, status warnings, --roadmap flag) and amendment 9 (todo_ids, reviewed_fingerprint) match load_todos, validate_todos, reconcile_ledger, cmd_new_todo and cmd_status."
+      },
+      "path": "docs/documentation-system.md",
+      "reviewed_fingerprint": "c9187c2dcd62f967",
+      "verified_against": {
+        "path:.claude/settings.json": "4b35b8a2de653af1",
+        "path:.github/workflows/**": "e333a833e3b06615",
+        "path:scripts/docsync.py": "1a28782d2775e506",
+        "path:scripts/hooks/**": "8da1792830ee09d0",
+        "path:tests/unit/test_docsync.py": "f6f3718544b820a1"
+      }
+    },
+    "readme": {
+      "fingerprint": "ef40f5b534ff9791",
+      "last_review": {
+        "by": "bootstrap",
+        "date": "2026-12-02",
+        "note": "registered on creation"
+      },
+      "path": "README.md",
+      "reviewed_fingerprint": null,
+      "verified_against": {}
+    },
+    "roadmap": {
+      "fingerprint": "da0a11ea9e971e61",
+      "last_review": {
+        "by": "bootstrap",
+        "date": "2026-12-02",
+        "note": "registered on creation"
+      },
+      "path": "docs/plan/roadmap.md",
+      "reviewed_fingerprint": null,
+      "verified_against": {}
+    },
+    "runbook": {
+      "fingerprint": "357b427ebb777255",
+      "last_review": {
+        "by": "bootstrap",
+        "date": "2026-12-02",
+        "note": "registered on creation"
+      },
+      "path": "docs/runbook.md",
+      "reviewed_fingerprint": null,
+      "verified_against": {
+        "path:deploy/system/**": "b7e08e57d61397ec"
+      }
+    },
+    "security": {
+      "fingerprint": "fc8698c1a51f6799",
+      "last_review": {
+        "by": "bootstrap",
+        "date": "2026-12-02",
+        "note": "registered on creation"
+      },
+      "path": "docs/security.md",
+      "reviewed_fingerprint": null,
+      "verified_against": {}
+    },
+    "security-controls": {
+      "fingerprint": "e9698b4b177191ad",
+      "last_review": {
+        "by": "claude-code",
+        "date": "2026-12-02",
+        "note": "Re-read the controls register against .claude/settings.json (deny rules incl. // absolute path and ledger edit/write denial, hooks), .github/workflows/** (docs-check.yml) and scripts/hooks/** (docsync check --staged): added six docsync rows and corrected the permission-rules row; each names its file and test."
+      },
+      "path": "docs/security/controls.md",
+      "reviewed_fingerprint": null,
+      "verified_against": {
+        "path:.claude/settings.json": "4b35b8a2de653af1",
+        "path:.github/workflows/**": "e333a833e3b06615",
+        "path:.gitignore": "78800fecb178a6b8",
+        "path:scripts/hooks/**": "8da1792830ee09d0"
+      }
+    },
+    "session-loop": {
+      "fingerprint": "3f7531da1259f1f0",
+      "last_review": {
+        "by": "claude-code",
+        "date": "2026-12-02",
+        "note": "Re-read the session loop against scripts/hooks/**: the hook still installs via core.hooksPath scripts/hooks and now also runs docsync check --staged; added a paragraph saying so and pointing at the STALE review rules."
+      },
+      "path": "docs/process/session-loop.md",
+      "reviewed_fingerprint": null,
+      "verified_against": {
+        "path:scripts/hooks/**": "8da1792830ee09d0"
+      }
+    }
+  },
+  "todo_ids": [],
+  "updated": "2026-12-02",
+  "version": 2
+}

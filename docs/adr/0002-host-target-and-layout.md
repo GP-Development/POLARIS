@@ -1,6 +1,6 @@
 # 0002 — Host target, accounts, folders and database access
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-02
 - Roadmap step: M0, "Host and users" (all five lines) and the PostgreSQL line; build step `m0/01-host-runbook`
 

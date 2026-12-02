@@ -1,4 +1,18 @@
+---
+doc_id: roadmap
+title: "POLARIS build roadmap"
+status: authoritative
+owns: The reference build plan: stages, steps and exit tests (frozen; progress lives in docs/todo)
+update_when: The plan itself changes, or it is reconciled with the private plan
+depends_on: []
+---
+
 # POLARIS — Build roadmap (v1)
+
+> **Reference only.** Progress is tracked in `docs/todo/` (see `docs/todo/README.md`),
+> not here. The boxes below are frozen: do not tick them. Each TODO points at a section
+> of this plan with its `roadmap` key, and the check fails if that heading is renamed or
+> removed, so keep the headings stable. ADR 0008 records the change.
 
 Last reconciled with private plan: 2026-12-02
 

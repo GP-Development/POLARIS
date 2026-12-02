@@ -1,0 +1,27 @@
+---
+doc_id: adr-index
+title: Decision record index
+status: generated
+owns: The list of every decision record and its status
+update_when: Never by hand: regenerate after any decision record changes
+depends_on: []
+generated_by: scripts/docsync.py
+---
+
+<!-- GENERATED FILE — DO NOT EDIT. Regenerate: python3 scripts/docsync.py sync
+     Source of truth: docs/adr/NNNN-*.md -->
+
+# Architecture decision records
+
+One file per decision. An accepted record is never edited: to reverse it, write a new record that supersedes it. Copy `TEMPLATE.md` or run `python3 scripts/docsync.py new-adr <slug> --title "..."`.
+
+| ADR | Title | Status | Date |
+| --- | --- | --- | --- |
+| [0001](0001-roadmap-checkbox-evidence.md) | Roadmap checkbox evidence and staleness date | accepted | 2026-12-02 |
+| [0002](0002-host-target-and-layout.md) | Host target, accounts, folders and database access | accepted | 2026-12-02 |
+| [0003](0003-egress-proxy-and-firewall-rule.md) | Egress proxy and the egress firewall rule | accepted | 2026-12-02 |
+| [0004](0004-system-updates-by-hand.md) | System updates: by hand, all updates, timers masked | accepted | 2026-12-02 |
+| [0005](0005-ssh-hardening-choices.md) | SSH hardening values and key handling | accepted | 2026-12-02 |
+| [0006](0006-adopt-docsync.md) | Adopt docsync: documentation staleness is a build failure | superseded by 0008 | 2026-12-02 |
+| [0007](0007-docsync-security-baseline.md) | docsync security baseline | accepted | 2026-12-02 |
+| [0008](0008-adopt-todo-tracking.md) | Adopt Keystone TODO tracking; the roadmap becomes reference only | accepted | 2026-12-02 |
