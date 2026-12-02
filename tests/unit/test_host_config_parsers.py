@@ -19,6 +19,7 @@ only (S12). Standard-library unittest.
 
 from __future__ import annotations
 
+import json
 import os
 import pwd
 import re
@@ -29,6 +30,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from typing import ClassVar
 
 REPO = Path(__file__).resolve().parents[2]
 SYSTEM = REPO / "deploy" / "system"
@@ -169,6 +171,344 @@ class SystemdUnitParserTest(_ToolTest):
         self.assertRegex(
             result.stdout + result.stderr, r"(?i)unknown (key|assignment)|ProtectSistem"
         )
+
+
+class _Missing:
+    """Marks a field that is left out of a case (an absent detail, not a null one)."""
+
+
+MISSING = _Missing()
+
+# Runs one rule against many fake (action, subject) pairs and prints what it returned.
+# The rule sees only a fake `polkit` object in a fresh vm context: no require, process,
+# console or timers, so it can touch nothing. Read-only: no file or network access.
+POLKIT_HARNESS = r"""
+"use strict";
+const vm = require("vm");
+const fs = require("fs");
+const input = JSON.parse(fs.readFileSync(0, "utf8"));
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const rules = [];
+const polkit = {
+  addRule: function (f) { rules.push(f); },
+  Result: {
+    NO: "no", YES: "yes", AUTH_SELF: "auth_self", AUTH_SELF_KEEP: "auth_self_keep",
+    AUTH_ADMIN: "auth_admin", AUTH_ADMIN_KEEP: "auth_admin_keep",
+  },
+};
+const context = vm.createContext({ polkit: polkit });
+vm.runInContext(input.source, context, { timeout: 2000 });
+const out = { rule_count: rules.length, results: [] };
+for (const c of input.cases) {
+  const action = {
+    lookup: function (key) {
+      if (c.lookup_throws) { throw new Error("lookup failed"); }
+      return has(c.details, key) ? c.details[key] : undefined;
+    },
+  };
+  if (has(c, "id")) { action.id = c.id; }
+  const subject = {};
+  if (has(c, "user")) { subject.user = c.user; }
+  try {
+    const r = rules[0](action, subject);
+    out.results.push(r === undefined ? "<undefined>" : r);
+  } catch (e) {
+    out.results.push("<threw>");
+  }
+}
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+class PolkitRuleExecTest(_ToolTest):
+    """S1 + S11: run the polkit rule against fake requests and check every answer.
+
+    The rule may only ever say "yes" (user `polaris`, action manage-units, verb start or
+    stop, a unit named `polaris-job@<id>.service` with a strict id) or "no decision"
+    (null). Anything else must fall through to polkit's default. This runs the rule in
+    Node, which is not the engine polkitd uses, so the rule is plain ES5 (checked by the
+    static test). It does not prove polkitd loads the file or that systemd passes the
+    `unit` and `verb` details; that is T-057 on the real host.
+    """
+
+    RULE = SYSTEM / "polkit" / "50-polaris-jobs.rules"
+    ACTION = "org.freedesktop.systemd1.manage-units"
+    GOOD_UNIT = "polaris-job@abc123.service"
+
+    ALLOWED_UNITS: ClassVar[list[str]] = [
+        "polaris-job@a.service",
+        "polaris-job@0.service",
+        "polaris-job@abc123.service",
+        "polaris-job@test.service",
+        "polaris-job@job-42.service",
+        "polaris-job@a-.service",
+        "polaris-job@a--b.service",
+        "polaris-job@123e4567-e89b-12d3-a456-426614174000.service",
+        "polaris-job@" + "a" * 64 + ".service",
+        "polaris-job@" + "0123456789abcdef" * 4 + ".service",
+    ]
+    BAD_UNITS: ClassVar[list[object]] = [
+        # empty instance, dots, drop-ins, paths (ADR 0009's `.` and `..` cases)
+        "polaris-job@.service",
+        "polaris-job@..service",
+        "polaris-job@...service",
+        "polaris-job@.service.d",
+        "polaris-job@x.service.d",
+        "polaris-job@x.service.d/",
+        "polaris-job@../x.service",
+        "polaris-job@..%2fx.service",
+        "polaris-job@a/b.service",
+        "polaris-job@a.service/../sshd.service",
+        "polaris-job@a.b.service",
+        "polaris-job@a.service.service",
+        # anchoring: prefix, suffix, whitespace, newline, NUL
+        "polaris-job@a.service\n",
+        "polaris-job@a.service ",
+        "polaris-job@a.service\x00",
+        " polaris-job@a.service",
+        "\npolaris-job@a.service",
+        "xpolaris-job@a.service",
+        "polaris-job@a b.service",
+        # characters outside [a-z0-9-]
+        "polaris-job@A.service",
+        "polaris-job@aB.service",
+        "polaris-job@-a.service",
+        "polaris-job@a_b.service",
+        "polaris-job@a:b.service",
+        "polaris-job@a\\x2db.service",
+        "polaris-job@a@b.service",
+        "polaris-job@%i.service",
+        "polaris-job@%.service",
+        "polaris-job@$(id).service",
+        "polaris-job@a;b.service",
+        "polaris-job@а.service",  # Cyrillic a
+        "polaris-job@１.service",  # full-width 1
+        "polaris-job@é.service",
+        # length: one over the limit
+        "polaris-job@" + "a" * 65 + ".service",
+        # other unit types, other names, other templates
+        "polaris-job@a.timer",
+        "polaris-job@a.socket",
+        "polaris-job@a.scope",
+        "polaris-job@a.target",
+        "polaris-job@a.servic",
+        "polaris-job@a",
+        "polaris-job.service",
+        "polaris-jobs@a.service",
+        "polaris@a.service",
+        "polaris.service",
+        "sshd.service",
+        "systemd-tmpfiles-clean.service",
+        "",
+        # not strings at all
+        MISSING,
+        None,
+        5,
+        True,
+        ["polaris-job@a.service"],
+        {"a": 1},
+    ]
+    BAD_USERS: ClassVar[list[object]] = [
+        "root",
+        "claude-svc",
+        "ops-agent",
+        "polaris-proxy",
+        "polaris2",
+        "polari",
+        "Polaris",
+        "POLARIS",
+        "polaris ",
+        " polaris",
+        "polaris\n",
+        "polaris\x00",
+        "рolaris",  # Cyrillic r
+        "",
+        "0",
+        MISSING,
+        None,
+        5,
+        ["polaris"],
+    ]
+    BAD_ACTIONS: ClassVar[list[object]] = [
+        "org.freedesktop.systemd1.manage-unit-files",
+        "org.freedesktop.systemd1.reload-daemon",
+        "org.freedesktop.systemd1.set-environment",
+        "org.freedesktop.systemd1.manage-units.extra",
+        "org.freedesktop.systemd1.manage-unit",
+        "org.freedesktop.login1.power-off",
+        "ORG.FREEDESKTOP.SYSTEMD1.MANAGE-UNITS",
+        "org.freedesktop.systemd1.manage-units ",
+        "",
+        MISSING,
+        None,
+        5,
+    ]
+    BAD_VERBS: ClassVar[list[object]] = [
+        "restart",
+        "reload",
+        "kill",
+        "try-restart",
+        "reload-or-restart",
+        "try-reload-or-restart",
+        "freeze",
+        "thaw",
+        "reset-failed",
+        "enable",
+        "disable",
+        "mask",
+        "isolate",
+        "Start",
+        "STOP",
+        "start ",
+        " stop",
+        "stop\n",
+        "start\x00",
+        "start,stop",
+        "start stop",
+        "stаrt",  # Cyrillic a
+        "",
+        MISSING,
+        None,
+        1,
+        True,
+        ["start"],
+        {"a": 1},
+    ]
+
+    def _case(
+        self,
+        *,
+        user: object = "polaris",
+        action: object | None = None,
+        unit: object = GOOD_UNIT,
+        verb: object = "start",
+        throws: bool = False,
+        expect: str | None,
+        why: str,
+    ) -> dict[str, object]:
+        case: dict[str, object] = {"details": {}, "expect": expect, "why": why}
+        details: dict[str, object] = {}
+        if unit is not MISSING:
+            details["unit"] = unit
+        if verb is not MISSING:
+            details["verb"] = verb
+        case["details"] = details
+        chosen: object = self.ACTION if action is None else action
+        if chosen is not MISSING:
+            case["id"] = chosen
+        if user is not MISSING:
+            case["user"] = user
+        if throws:
+            case["lookup_throws"] = True
+        return case
+
+    def _all_cases(self) -> list[dict[str, object]]:
+        cases: list[dict[str, object]] = []
+        for unit in self.ALLOWED_UNITS:
+            for verb in ("start", "stop"):
+                cases.append(
+                    self._case(
+                        unit=unit,
+                        verb=verb,
+                        expect="yes",
+                        why=f"allowed {verb} {unit!r}",
+                    )
+                )
+        # Mutation sweep: change ONE field of the allowed request at a time.
+        for bad_user in self.BAD_USERS:
+            cases.append(
+                self._case(user=bad_user, expect=None, why=f"user {bad_user!r}")
+            )
+        for bad_action in self.BAD_ACTIONS:
+            cases.append(
+                self._case(action=bad_action, expect=None, why=f"action {bad_action!r}")
+            )
+        for bad_verb in self.BAD_VERBS:
+            cases.append(
+                self._case(verb=bad_verb, expect=None, why=f"verb {bad_verb!r}")
+            )
+        for bad_unit in self.BAD_UNITS:
+            for good_verb in ("start", "stop"):
+                cases.append(
+                    self._case(
+                        unit=bad_unit,
+                        verb=good_verb,
+                        expect=None,
+                        why=f"unit {bad_unit!r} with {good_verb}",
+                    )
+                )
+        cases.append(self._case(throws=True, expect=None, why="lookup throws"))
+        # Several fields wrong at once is also refused.
+        cases.append(
+            self._case(
+                user="root",
+                unit="sshd.service",
+                verb="restart",
+                expect=None,
+                why="all wrong",
+            )
+        )
+        return cases
+
+    def _run(self, source: str, cases: list[dict[str, object]]) -> dict[str, object]:
+        node = self.need(_find("node", ("/usr/local/bin", "/usr/bin")), "node")
+        payload = json.dumps({"source": source, "cases": cases})
+        # A clean environment: no NODE_OPTIONS or similar can inject code into the test.
+        result = subprocess.run(
+            [node, "-e", POLKIT_HARNESS],
+            input=payload,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+            cwd=self.tmp(),
+            env={"PATH": os.environ.get("PATH", "")},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        parsed = json.loads(result.stdout)
+        assert isinstance(parsed, dict)
+        return parsed
+
+    def _mismatches(self, source: str) -> list[str]:
+        cases = self._all_cases()
+        out = self._run(source, cases)
+        self.assertEqual(
+            out["rule_count"], 1, "the file must register exactly one rule"
+        )
+        results = out["results"]
+        assert isinstance(results, list)
+        self.assertEqual(len(results), len(cases))
+        return [
+            f"{case['why']}: got {got!r}, want {case['expect']!r}"
+            for case, got in zip(cases, results, strict=True)
+            if got != case["expect"]
+        ]
+
+    def _source(self) -> str:
+        self.assertTrue(
+            self.RULE.is_file(),
+            "missing privileged file: deploy/system/polkit/50-polaris-jobs.rules",
+        )
+        return self.RULE.read_text(encoding="utf-8")
+
+    def test_only_the_allowed_requests_get_yes_and_all_others_get_no_decision(
+        self,
+    ) -> None:
+        self.assertEqual(self._mismatches(self._source()), [])
+
+    def test_the_matrix_really_catches_a_widened_rule(self) -> None:
+        # Guards the guard: if the harness always said "fine", the test above would pass
+        # on a rule that matched every unit. Widen the pattern and demand a failure.
+        source = self._source()
+        widened = source.replace("[a-z0-9][a-z0-9-]{0,63}", ".*")
+        self.assertNotEqual(widened, source)
+        self.assertTrue(self._mismatches(widened), "a widened rule must be caught")
+
+    def test_the_matrix_really_catches_a_rule_that_allows_other_verbs(self) -> None:
+        source = self._source()
+        loose = source.replace('verb !== "stop"', 'verb !== "restart"')
+        self.assertNotEqual(loose, source)
+        self.assertTrue(self._mismatches(loose), "an extra verb must be caught")
 
 
 class SshdParserTest(_ToolTest):
