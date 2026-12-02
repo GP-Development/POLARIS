@@ -13,6 +13,25 @@ POLARIS is a single-writer control loop that turns approved tasks into verified,
 reviewed pull requests. The build plan is `docs/plan/roadmap.md`. These rules apply
 to every session, whatever the task.
 
+## Start here: the session loop
+
+How a build step goes from TODO to merged PR is written in
+`docs/process/session-loop.md`. **Read it at the start of every session**, after this
+file. The human does not need to paste its prompts; act on them as if they had:
+
+- **Start of a step** (the human names the step or TODO): follow its "Start a step"
+  template. Run `python3 scripts/docsync.py status` and `check`, read the TODO, the
+  roadmap section and the docs it points to, then propose a plan in plan mode. Write
+  no code until the human approves.
+- **After the human approves the plan**: follow its "After approval" template. Tests
+  first, then code, then the docs in section 4, then `ruff`, `mypy` and `pytest`, then
+  the PR with the template filled in.
+- **When the human asks to check their understanding**: follow its "Understanding
+  check" template. Answer only from the code, with a file and line for each claim.
+
+If `session-loop.md` and this file disagree, this file wins. Stop, tell the human and
+ask. Do not pick one silently.
+
 ## 1. Scope of a session
 
 - Work on **one build step of one milestone** per session. The human names it at the
