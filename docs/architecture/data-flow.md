@@ -5,7 +5,7 @@ status: authoritative
 owns: How tasks, jobs, files and records move, and which flows are actually built
 update_when: A change alters how something moves, or a described network rule changes
 depends_on: []
-governs: [deploy/system/nftables/**, deploy/system/squid/**]
+governs: [deploy/system/nftables/**, deploy/system/squid/**, deploy/system/systemd/**]
 ---
 
 # Data flow
@@ -30,11 +30,31 @@ to the local proxy on `127.0.0.1` port 3128. The proxy then decides where traffi
 | --- | --- | --- | --- |
 | `claude-svc` to anything but the proxy | No. Dropped, with a rate-limited log line. | `deploy/system/nftables/polaris-egress.nft` | Second wall: stops a job that ignores the proxy setting or opens a raw socket. |
 | `claude-svc` to the local proxy | Yes, TCP port 3128 only. | The same nftables rule | Narrower than "all of localhost", so the system DNS stub cannot carry data out in DNS names (ADR 0003). |
+| A job unit to anything but this machine | No. The unit denies every address except localhost, and sets `HTTPS_PROXY` so the agent's tools use the proxy. | `deploy/system/systemd/polaris-job@.service` (`IPAddressDeny=any`, `IPAddressAllow=localhost`) | Third layer. Coarse: it allows all of localhost on any port, including the DNS stub, so it does not close the DNS channel alone (ADR 0009). The nftables rows above are the narrow ones. |
 | Proxy to the model service | Yes, only `CONNECT` to port 443, only to the three allowlisted names, never to an IP address. | `deploy/system/squid/squid.conf` | First wall: an exact-name allowlist. |
 | Proxy to anywhere else | No. Denied and logged. | The same Squid file | Nothing else is needed for a job to run. |
 
 Trust boundary: the agent is untrusted. Everything it sends leaves through this one
 path, and every attempt, allowed or denied, is logged.
+
+### Job sandbox (S1)
+
+A job runs as the unit `polaris-job@<job-id>`, as `claude-svc`. What the unit lets it
+touch is fixed in `deploy/system/systemd/polaris-job@.service`. Nothing starts the unit
+yet: its `ExecStart` is a placeholder until the job runner (M1 step 5), so this is the
+rule set a job will run under, not a flow that moves data today.
+
+| What | Allowed for a job | Enforced by | Why |
+| --- | --- | --- | --- |
+| Write | Only its own folder, `/srv/polaris/jobs/<job-id>`, and `/var/lib/claude-svc/.claude` (plus its private `/tmp`, below). A missing folder stops the unit. | `ProtectSystem=strict`, `ReadWritePaths=` | Everything else on the file system is read-only to the job. |
+| See `/etc/polaris` (config and secrets) | No. The folder is invisible to the job. | `InaccessiblePaths=/etc/polaris` | The agent holds no secret (S1). This is in addition to the folder modes of runbook step 6. |
+| `/tmp` | Its own private one. | `PrivateTmp=yes` | A job cannot read or plant files in another job's `/tmp`. |
+| Gain rights | No capability, no new privileges. | `CapabilityBoundingSet=` and `AmbientCapabilities=` (both empty), `NoNewPrivileges=yes` | A compromised job cannot become root or use a root-only power. |
+| Memory and time | Memory is capped at 1.5 GB (the kernel kills the job's processes past it). The unit is stopped after one hour. | `MemoryMax=`, `RuntimeMaxSec=` | A runaway job cannot starve the host or run for ever. |
+
+Trust boundary: the job and everything it writes are untrusted. Unix permissions on the
+job folder (set by M1's executor, ADR 0002) still decide whether `claude-svc` may write
+there; the unit only makes the mount writable. Known gaps are in ADR 0009.
 
 ## Flows planned
 

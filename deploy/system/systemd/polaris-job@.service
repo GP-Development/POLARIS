@@ -1,0 +1,53 @@
+# POLARIS agent job sandbox: the cage every coding-agent job runs in.   [privileged file]
+# Installed to /etc/systemd/system/polaris-job@.service by docs/runbook.md,
+# "Host hardening (M0)", step 13. Started by name (polaris-job@<job-id>.service) by the
+# orchestrator through a polkit rule (a later M0 item). Never enabled, never run by hand.
+#
+# Serves: S1 (the agent holds no credential and cannot read secrets) and S2 (the agent
+# reaches only allowlisted hosts). This is the third layer after Squid and the nftables
+# rule (ADR 0003). It protects the host's secrets and files from a coding agent that is
+# tricked or compromised. Without it, a job running as claude-svc could still write
+# anywhere claude-svc may write, hold extra rights, use all of the machine's memory, or
+# run forever.
+#
+# What each group of lines does:
+#  - Network (S2): IPAddressDeny=any plus IPAddressAllow=localhost means the job can
+#    only talk to this machine. HTTPS_PROXY points its tools at Squid. "localhost" is
+#    wider than the nftables rule (all of 127.0.0.0/8, including the DNS stub): this
+#    unit is the coarse layer, nftables is the narrow one (ADR 0003, ADR 0009).
+#  - Files (S1): the whole file system is read-only (ProtectSystem=strict) except the
+#    two paths in ReadWritePaths: this job's own folder (%i is the job ID) and the
+#    agent's own ~/.claude. /etc/polaris, where the secrets live, is made invisible.
+#    PrivateTmp gives the job its own /tmp. A missing path stops the unit from
+#    starting on purpose: no folder, no job. %h is not used because in a system unit
+#    it means /root, not the home of claude-svc.
+#  - Rights (S1): User=claude-svc, NoNewPrivileges=yes, and an EMPTY capability set
+#    (the bounding set and the ambient set), so the job can never hold a root power.
+#    MemoryMax and RuntimeMaxSec bound a runaway job in memory and in time.
+#
+# ExecStart is a PLACEHOLDER (/usr/bin/true: it does nothing). The real job runner
+# is M1 step 5. That PR replaces this one line and must be flagged [privileged].
+#
+# Whole-line comments only: systemd does not support a comment after a value.
+# The values are asserted one by one in tests/unit/test_host_config_static.py
+# (JobUnitTest) and accepted by systemd in test_host_config_parsers.py. That shows the
+# file's shape. That a job really cannot read /etc/polaris/secrets or reach a blocked
+# host is proven only by the M0 exit test on the real host.
+[Unit]
+Description=POLARIS agent job %i
+
+[Service]
+ExecStart=/usr/bin/true
+User=claude-svc
+Environment=HTTPS_PROXY=http://127.0.0.1:3128
+IPAddressDeny=any
+IPAddressAllow=localhost
+ProtectSystem=strict
+PrivateTmp=yes
+ReadWritePaths=/srv/polaris/jobs/%i /var/lib/claude-svc/.claude
+InaccessiblePaths=/etc/polaris
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+MemoryMax=1.5G
+RuntimeMaxSec=3600

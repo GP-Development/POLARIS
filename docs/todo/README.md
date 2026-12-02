@@ -15,7 +15,7 @@ generated_by: scripts/docsync.py
 
 The work tracker. One file per item under `docs/todo/`; edit the item, never this page. Create items with `python3 scripts/docsync.py new-todo <slug> --title "..." --priority P2`. Ids are permanent: a bad idea becomes `dropped` with a `## Why dropped`, never a deletion. Each item points at a section of the reference plan (`docs/plan/roadmap.md`) or says `none`.
 
-not_started: 370 · in_progress: 0 · blocked: 0 · in_review: 11 · done: 0 · dropped: 0
+not_started: 367 · in_progress: 0 · blocked: 0 · in_review: 14 · done: 0 · dropped: 0
 
 Last update: 2026-12-02
 
@@ -68,9 +68,9 @@ Last update: 2026-12-02
 | [T-048](T-048-m0-squid-apply.md) | Install the Squid egress proxy on the host | not_started | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
 | [T-049](T-049-m0-nft-files.md) | Review the nftables egress rule and runbook step | in_review | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
 | [T-050](T-050-m0-nft-apply.md) | Load the nftables egress rule on the host | not_started | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
-| [T-051](T-051-m0-job-net.md) | Write the job unit's network isolation settings | not_started | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
-| [T-052](T-052-m0-job-fs.md) | Write the job unit's filesystem sandbox settings | not_started | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
-| [T-053](T-053-m0-job-priv.md) | Write the job unit's user, privilege and resource limits | not_started | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
+| [T-051](T-051-m0-job-net.md) | Write the job unit's network isolation settings | in_review | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
+| [T-052](T-052-m0-job-fs.md) | Write the job unit's filesystem sandbox settings | in_review | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
+| [T-053](T-053-m0-job-priv.md) | Write the job unit's user, privilege and resource limits | in_review | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
 | [T-054](T-054-m0-job-install.md) | Install the job unit on the host | not_started | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
 | [T-055](T-055-m0-polkit.md) | Write the polkit rule letting polaris start and stop job units only | not_started | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
 | [T-056](T-056-m0-polkit-restart.md) | Extend the polkit rule to restart polaris.service | not_started | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |

@@ -17,8 +17,8 @@ the commands. Sections are added as the build steps land.
 
 This section covers the Stage P host checks and the first part of M0 in
 `docs/plan/roadmap.md`: users, folders, SSH, firewall, automatic-update policy,
-PostgreSQL, the egress proxy and the egress firewall rule. It works on any provider. It
-contains nothing about one provider.
+PostgreSQL, the egress proxy, the egress firewall rule and the job sandbox unit. It works
+on any provider. It contains nothing about one provider.
 
 You do every step yourself, as **admin**, over SSH. An agent never holds a sudo shell on
 the host (`docs/process/session-loop.md`). The config files that these steps install are
@@ -283,7 +283,7 @@ sudo needs-restarting -r
 If the last command says a reboot is needed, reboot now, before any hardening, then log
 in again with the admin key from step 3 and set `D` again.
 
-After every future `dnf upgrade`: run again the Verify commands of steps 7 to 12.
+After every future `dnf upgrade`: run again the Verify commands of steps 7 to 13.
 
 **Verify**
 
@@ -853,11 +853,12 @@ sudo chown -R ops-agent:ops-agent /home/ops-agent
 
 **What and why**
 
-This is the last step because it is the one most likely to lock you out. It makes SSH
-accept only keys and only two accounts. The drop-in file sets: no password login, no
-keyboard-interactive login, no root login, key authentication only, no forwarding of any
-kind, three tries, a 30-second login window, and idle sessions dropped. A second file
-lists the only accounts allowed to log in: your admin account and `ops-agent`.
+This is the last step that can lock you out, and the one most likely to. (Step 13 only
+installs a unit file and cannot lock you out.) It makes SSH accept only keys and only two
+accounts. The drop-in file sets: no password login, no keyboard-interactive login, no root
+login, key authentication only, no forwarding of any kind, three tries, a 30-second login
+window, and idle sessions dropped. A second file lists the only accounts allowed to log
+in: your admin account and `ops-agent`.
 
 This protects the host from password guessing and from stolen passwords (invariant S9,
 supporting). It also stops the service accounts from ever logging in over SSH, even if
@@ -958,10 +959,102 @@ sudo sshd -t && sudo systemctl reload sshd
 If you are locked out of every session, use your provider's console or rescue mode to do
 the same, or restore the step 1 snapshot (you lose everything done after it).
 
+### Step 13 — Install the agent job unit (systemd sandbox)
+
+**What and why**
+
+Every coding-agent job will run as a systemd unit called `polaris-job@<job-id>`, with this
+one file as its template. The unit is the third layer of the sandbox, after the proxy
+(step 8) and the nftables rule (step 10). It makes the whole file system read-only except
+two folders: that job's own folder under `/srv/polaris/jobs/` and the agent's own
+`/var/lib/claude-svc/.claude`. It hides `/etc/polaris`, where the secrets live. It drops
+every Linux capability for good, forbids gaining new rights, runs the job as `claude-svc`,
+and limits it to 1.5 GB of memory and one hour of run time. It lets the job talk only to
+this machine and points its tools at the proxy.
+
+This protects your secrets and files from a coding agent that is tricked or compromised
+(invariants S1 and S2). Without it, a job would run with whatever the `claude-svc` account
+can write, with no memory or time limit, and with no network limit of its own.
+
+Three things to know before you run it:
+
+- **Nothing starts.** This step only installs the file. Do not start `polaris-job@test`.
+  Until M1 the unit runs a placeholder (`/usr/bin/true`) that does nothing. And it will
+  refuse to start without a job folder, on purpose: no folder, no job.
+- **`localhost` is wider than the nftables rule.** The unit allows all of `127.0.0.0/8`.
+  The nftables rule from step 10 allows only the proxy port. The two together are the
+  control; the unit alone does not close a DNS channel (ADR 0009, ADR 0003).
+- **The score is not a pass mark.** `systemd-analyze security` grades the unit against
+  every hardening option systemd has. This unit uses only the roadmap's list on purpose,
+  so a medium score is expected (ADR 0009).
+
+If you copied `deploy/system` to the host before this step existed, run the copy block
+from "Before you start" again so the new file arrives and its checksum is checked.
+
+**Commands (run as admin)**
+
+```bash
+sudo install -o root -g root -m 0644 "$D/systemd/polaris-job@.service" /etc/systemd/system/polaris-job@.service
+sudo install -d -o claude-svc -g claude-svc -m 0700 /var/lib/claude-svc/.claude
+sudo restorecon -Rv /etc/systemd/system/polaris-job@.service /var/lib/claude-svc
+sudo systemctl daemon-reload
+```
+
+**Verify**
+
+`J` is the unit's name for a made-up job called `test`. Nothing runs under that name.
+
+```bash
+J=polaris-job@test
+systemd-analyze verify "$J.service"
+systemctl cat "$J.service" | grep -E '^(User|IPAddressAllow|ReadWritePaths)='
+systemd-analyze security --no-pager "$J.service" | grep -E ' (User=/DynamicUser=|NoNewPrivileges=|AmbientCapabilities=|ProtectSystem=|PrivateTmp=) ' | awk '{print $1, $2}'
+systemd-analyze security --no-pager "$J.service" | tail -n 1
+sudo stat -c '%a %U:%G %n' /var/lib/claude-svc/.claude
+```
+
+**Expected output**
+
+```text
+User=claude-svc
+IPAddressAllow=localhost
+ReadWritePaths=/srv/polaris/jobs/%i /var/lib/claude-svc/.claude
+✓ User=/DynamicUser=
+✓ NoNewPrivileges=
+✓ AmbientCapabilities=
+✓ ProtectSystem=
+✓ PrivateTmp=
+→ Overall exposure level for <the unit name>: <N.N> <LEVEL>
+700 claude-svc:claude-svc /var/lib/claude-svc/.claude
+```
+
+Reading it: `systemd-analyze verify` printed nothing (it prints one line for every setting it
+does not understand, so any output is a problem; stop and read it). `systemctl cat` shows
+the file systemd loaded, with `%i` still unexpanded. Five lines start with a tick, which is
+what the security tool prints for a setting that is in force. The last line is the overall
+score. In the test run for this step, on systemd 255 and offline, it was `5.9 MEDIUM`. Your
+host may print another number or wording (RHEL 9 ships an older systemd). Record it; do not
+chase a lower one without a decision (ADR 0009). The folder is private to `claude-svc`.
+
+What this cannot show: that a job really cannot read `/etc/polaris/secrets` or reach a
+host that is not on the allowlist. Only the M0 exit test (`tests/invariants/m0.sh`) proves
+that, from inside a real job unit.
+
+**Undo**
+
+```bash
+sudo rm /etc/systemd/system/polaris-job@.service
+sudo systemctl daemon-reload
+sudo rmdir /var/lib/claude-svc/.claude
+```
+
+`rmdir` only removes an empty folder. If `claude setup-token` has already stored a login
+there, keep the folder.
+
 ### Final check
 
 Run each step's Verify again, in order, and compare with its Expected output. Do this
-once after step 12, and again after every future `dnf upgrade` (steps 7 to 12 first,
+once after step 13, and again after every future `dnf upgrade` (steps 7 to 13 first,
 because those packages can change the cage), and after any reboot. Check once a month
 that your snapshot still exists and that you know how to restore it.
 
@@ -980,7 +1073,7 @@ These belong to later steps. Each points to its line in `docs/plan/roadmap.md`:
 | `agent-ops` script, root-owned, a `case` over nine verbs | M0, "Ops agent", first item |
 | The nine `sudoers` lines for `ops-agent` | M0, "Ops agent", second item |
 | Snippet-message format in `docs/ops-agent.md` | M0, "Ops agent", third item |
-| `polaris-job@.service` unit | M0, "Egress proxy and job unit", third item |
+| Starting `polaris-job@<job-id>`: the real `ExecStart` (the job runner) and each job's folder; the unit file itself is step 13 | M1, build steps 4 and 5 |
 | polkit rule for `polaris` | M0, "Egress proxy and job unit", fourth item |
 | One-time `claude setup-token` login as `claude-svc` | M0, "Egress proxy and job unit", fifth item |
 | `CODEOWNERS`, `policy.yml`, `gitleaks`, `merge_mode` (in each managed repo) | M0, "GitHub and repo controls" |
