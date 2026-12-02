@@ -1,0 +1,41 @@
+name: roadmap-check
+
+# Process-integrity check: ticked roadmap boxes must name a real test or a human
+# verification, and the roadmap must carry a valid "last reconciled" date.
+# Read-only token, no secrets, no third-party actions (nothing to pin).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: roadmap-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  roadmap-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fetch this commit (built-in read-only token, no persisted credentials)
+        env:
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          auth="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
+          echo "::add-mask::${auth}"
+          git init -q .
+          git -c credential.helper= \
+            -c "http.extraheader=Authorization: Basic ${auth}" \
+            fetch -q --depth 1 "https://github.com/${REPO}" "${SHA}"
+          git checkout -q FETCH_HEAD
+      - name: Run roadmap check
+        run: python3 scripts/check_roadmap.py
+      - name: Run unit tests
+        run: python3 -m unittest discover tests/unit

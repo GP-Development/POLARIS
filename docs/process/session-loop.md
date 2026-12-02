@@ -70,3 +70,13 @@ Compare its answer with your own; differences are either your gap or a bug.
 The private plan (with real instance details) is the source for decisions. This repo's
 `docs/plan/roadmap.md` is the generic working copy. When a decision changes, update the
 private plan first, then the roadmap in a PR, with an ADR if it is a design choice.
+
+**Staleness date.** The roadmap's first lines hold `Last reconciled with private plan:
+YYYY-MM-DD`. You (not Claude Code) set it to today whenever you compare the two and
+they agree. `scripts/check_roadmap.py` warns after 30 days and fails if the line is
+missing or in the future.
+
+**Ticking a box.** A ticked box needs `(test: tests/...::name)` or, for things only you
+can verify, `(human: ...)`; see the roadmap's "Checkbox rule" and ADR 0001. The same
+script runs in the pre-commit hook and in CI. Never tick a box with a `human:` marker
+on the owner's behalf.
