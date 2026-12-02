@@ -1,3 +1,13 @@
+---
+doc_id: session-loop
+title: "Working with Claude Code"
+status: authoritative
+owns: How each build step goes from roadmap checkbox to merged PR
+update_when: The review, hook or pull request process changes
+depends_on: []
+governs: [scripts/hooks/**]
+---
+
 # Working with Claude Code on POLARIS
 
 How each build step goes from roadmap checkbox to merged PR. The aim is a system the
@@ -31,6 +41,10 @@ must never be committed.
 4. **Review and merge** — you read the diff and the security section, run the "How to
    verify" commands, and merge. Claude Code never merges.
 5. **Privileged files** — if the PR touched `deploy/system/`, apply it by hand as admin.
+
+Every commit also runs the documentation check (`scripts/docsync.py check --staged`,
+from the same hook). If it says a doc is STALE, re-read the doc and review it with a note;
+the rules are in `docs/documentation-system.md` and `CLAUDE.md` section 6.
 
 At the end of a milestone: run its exit test, then `polaris trace` one real task and
 explain every handoff without notes. Anything you cannot explain is a defect; fix it

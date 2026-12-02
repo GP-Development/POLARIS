@@ -1,3 +1,13 @@
+---
+doc_id: runbook
+title: "Runbook"
+status: authoritative
+owns: How the owner sets up, hardens and recovers the host, step by step
+update_when: A setup, recovery or operations step changes, or a file under deploy/system changes
+depends_on: []
+governs: [deploy/system/**]
+---
+
 # POLARIS runbook
 
 How to build, operate and recover the POLARIS host. It is written for a person who types

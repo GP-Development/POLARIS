@@ -1,3 +1,12 @@
+---
+doc_id: roadmap
+title: "POLARIS build roadmap"
+status: authoritative
+owns: The build plan: stages, steps, checkboxes with evidence, and exit tests
+update_when: A step starts or finishes, or the plan is reconciled with the private plan
+depends_on: []
+---
+
 # POLARIS — Build roadmap (v1)
 
 Last reconciled with private plan: 2026-12-02

@@ -1,0 +1,45 @@
+name: docs-check
+
+# Documentation integrity (docs/documentation-system.md): the engine audits its own
+# source, its unit tests run, and `check` proves generated files are current, links
+# resolve, no doc is STALE, no secret-shaped text is committed, and every workflow is
+# least-privilege. Nothing is installed: this job proves the engine is standard-library
+# only. Read-only token, no secrets, no third-party actions (nothing to pin; ADR 0007).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docs-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Fetch this commit (built-in read-only token, no persisted credentials)
+        env:
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          auth="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
+          echo "::add-mask::${auth}"
+          git init -q .
+          git -c credential.helper= \
+            -c "http.extraheader=Authorization: Basic ${auth}" \
+            fetch -q --depth 1 "https://github.com/${REPO}" "${SHA}"
+          git checkout -q FETCH_HEAD
+      - name: Engine audits its own source
+        run: python3 scripts/docsync.py self-test
+      - name: Engine unit tests
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/unit -p 'test_docsync.py'
+      - name: Documentation check
+        run: python3 scripts/docsync.py check

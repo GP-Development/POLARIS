@@ -1,3 +1,13 @@
+---
+doc_id: data-flow
+title: "Data flow"
+status: authoritative
+owns: How tasks, jobs, files and records move, and which flows are actually built
+update_when: A change alters how something moves, or a described network rule changes
+depends_on: []
+governs: [deploy/system/nftables/**, deploy/system/squid/**]
+---
+
 # Data flow
 
 How a task, job, file or record moves through POLARIS, and where it crosses a trust

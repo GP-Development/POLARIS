@@ -1,0 +1,128 @@
+{
+  "adr_ids": [
+    "0001",
+    "0002",
+    "0003",
+    "0004",
+    "0005",
+    "0006",
+    "0007"
+  ],
+  "adrs": {
+    "0001": "77eb3150bf8d72c8",
+    "0006": "f310c6f5f6375e11",
+    "0007": "612563ee999681f2"
+  },
+  "docs": {
+    "claude-rules": {
+      "fingerprint": "082cc632ec1a579b",
+      "last_review": {
+        "by": "bootstrap",
+        "date": "2026-12-02",
+        "note": "registered on creation"
+      },
+      "path": "CLAUDE.md",
+      "verified_against": {}
+    },
+    "data-flow": {
+      "fingerprint": "50c4725a07772c19",
+      "last_review": {
+        "by": "bootstrap",
+        "date": "2026-12-02",
+        "note": "registered on creation"
+      },
+      "path": "docs/architecture/data-flow.md",
+      "verified_against": {
+        "path:deploy/system/nftables/**": "f2be831dc052b5e8",
+        "path:deploy/system/squid/**": "a37b98043238eaf1"
+      }
+    },
+    "documentation-system": {
+      "fingerprint": "b0fd780fbc479bad",
+      "last_review": {
+        "by": "claude-code",
+        "date": "2026-12-02",
+        "note": "Re-read the spec's amendments against .claude/settings.json (hooks and deny rules, exit-2 amendment 13), .github/workflows/** (docs-check.yml, no third-party actions, amendment 3) and scripts/hooks/** (docsync check in pre-commit, amendment 2): all match the files."
+      },
+      "path": "docs/documentation-system.md",
+      "verified_against": {
+        "path:.claude/settings.json": "4b35b8a2de653af1",
+        "path:.github/workflows/**": "e333a833e3b06615",
+        "path:scripts/docsync.py": "7ca3cb54ec531d98",
+        "path:scripts/hooks/**": "8da1792830ee09d0",
+        "path:tests/unit/test_docsync.py": "3600d62947eff3fe"
+      }
+    },
+    "readme": {
+      "fingerprint": "ef40f5b534ff9791",
+      "last_review": {
+        "by": "bootstrap",
+        "date": "2026-12-02",
+        "note": "registered on creation"
+      },
+      "path": "README.md",
+      "verified_against": {}
+    },
+    "roadmap": {
+      "fingerprint": "a924b58e80e8aac7",
+      "last_review": {
+        "by": "bootstrap",
+        "date": "2026-12-02",
+        "note": "registered on creation"
+      },
+      "path": "docs/plan/roadmap.md",
+      "verified_against": {}
+    },
+    "runbook": {
+      "fingerprint": "357b427ebb777255",
+      "last_review": {
+        "by": "bootstrap",
+        "date": "2026-12-02",
+        "note": "registered on creation"
+      },
+      "path": "docs/runbook.md",
+      "verified_against": {
+        "path:deploy/system/**": "b7e08e57d61397ec"
+      }
+    },
+    "security": {
+      "fingerprint": "fc8698c1a51f6799",
+      "last_review": {
+        "by": "bootstrap",
+        "date": "2026-12-02",
+        "note": "registered on creation"
+      },
+      "path": "docs/security.md",
+      "verified_against": {}
+    },
+    "security-controls": {
+      "fingerprint": "eb95a38c2f3dab4c",
+      "last_review": {
+        "by": "claude-code",
+        "date": "2026-12-02",
+        "note": "Re-read the controls register against .claude/settings.json (deny rules incl. // absolute path and ledger edit/write denial, hooks), .github/workflows/** (docs-check.yml) and scripts/hooks/** (docsync check --staged): added six docsync rows and corrected the permission-rules row; each names its file and test."
+      },
+      "path": "docs/security/controls.md",
+      "verified_against": {
+        "path:.claude/settings.json": "4b35b8a2de653af1",
+        "path:.github/workflows/**": "e333a833e3b06615",
+        "path:.gitignore": "78800fecb178a6b8",
+        "path:scripts/hooks/**": "8da1792830ee09d0"
+      }
+    },
+    "session-loop": {
+      "fingerprint": "3092ba56f1b7d31a",
+      "last_review": {
+        "by": "claude-code",
+        "date": "2026-12-02",
+        "note": "Re-read the session loop against scripts/hooks/**: the hook still installs via core.hooksPath scripts/hooks and now also runs docsync check --staged; added a paragraph saying so and pointing at the STALE review rules."
+      },
+      "path": "docs/process/session-loop.md",
+      "verified_against": {
+        "path:scripts/hooks/**": "8da1792830ee09d0"
+      }
+    }
+  },
+  "updated": "2026-12-02",
+  "version": 2
+}

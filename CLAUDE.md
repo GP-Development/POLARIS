@@ -1,3 +1,12 @@
+---
+doc_id: claude-rules
+title: "CLAUDE.md: working rules"
+status: authoritative
+owns: Rules for every Claude Code session: scope, security, code style, documentation duties and git workflow
+update_when: The owner changes how sessions must work, or a rule changes
+depends_on: []
+---
+
 # CLAUDE.md — working rules for this repository
 
 POLARIS is a single-writer control loop that turns approved tasks into verified,
@@ -76,3 +85,46 @@ sentences, the reason behind each choice.
 - Open a PR using `.github/pull_request_template.md` and fill every section.
 - Never push to `main`, never force-push, never merge. The human merges every PR.
 - Run `ruff`, `mypy`, `pytest` and the pre-commit hook before opening the PR.
+
+## 6. Keeping docs true (docsync)
+
+The rules and checks are in `docs/documentation-system.md` (with its "Local amendments").
+In short:
+
+- Run `python3 scripts/docsync.py sync` after any change to Markdown or to a file a doc
+  `governs`. `python3 scripts/docsync.py check` must exit 0 before you open a PR. The
+  pre-commit hook and CI run it too.
+- A doc flagged STALE has to be re-read against what changed. Fix it if it disagrees,
+  then run `python3 scripts/docsync.py review <doc_id> --by claude-code --note "<what you
+  checked>"`. The note must name every stale dependency. Never review a doc you have not
+  just re-read. If you cannot tell whether it is true, set `status: draft`, write down
+  what is unknown, and add an unchecked roadmap box that names the doc.
+- Never edit a generated file or the text between `docsync` markers, never edit
+  `docs/.docsync-state.json`, never edit an accepted ADR's body, never delete an ADR
+  (write a new one that supersedes it).
+- A new doc needs front matter with every required key (spec section 4.2). Use
+  `python3 scripts/docsync.py new-adr <slug> --title "..."` for a new ADR.
+- Tell the owner every security-relevant step you take, as in section 2.
+
+| If you change | You must also update | Why |
+| --- | --- | --- |
+| `scripts/docsync.py`, its hook, its CI job or its checks | `docs/documentation-system.md` and its tests, in the same PR | A checker whose docs drift is the worst drift |
+| A CI workflow or the action it uses | An ADR and a `docs/security/controls.md` row; pin any action to a full commit SHA | New supply-chain surface (the owner decides) |
+
+The registry of every document, built by the engine:
+
+<!-- docsync:begin registry -->
+| Path | doc_id | Status | Owns | Update when | Governs |
+| --- | --- | --- | --- | --- | --- |
+| `CLAUDE.md` | `claude-rules` | authoritative | Rules for every Claude Code session: scope, security, code style, documentation duties and git workflow | The owner changes how sessions must work, or a rule changes |  |
+| `README.md` | `readme` | authoritative | The one-line description of POLARIS and the generated map of its documents | The project purpose changes (the map regenerates itself) |  |
+| `docs/README.md` | `docs-index` | generated | The list of every document in the repository | Never by hand: regenerate after any document is added, renamed or retitled |  |
+| `docs/adr/README.md` | `adr-index` | generated | The list of every decision record and its status | Never by hand: regenerate after any decision record changes |  |
+| `docs/architecture/data-flow.md` | `data-flow` | authoritative | How tasks, jobs, files and records move, and which flows are actually built | A change alters how something moves, or a described network rule changes | `deploy/system/nftables/**`, `deploy/system/squid/**` |
+| `docs/documentation-system.md` | `documentation-system` | authoritative | The rules, file formats, checks and automation of the documentation engine | Any change to scripts/docsync.py, its hooks, its CI job, or its checks | `scripts/docsync.py`, `tests/unit/test_docsync.py`, `scripts/hooks/**`, `.github/workflows/**`, `.claude/settings.json` |
+| `docs/plan/roadmap.md` | `roadmap` | authoritative | The build plan: stages, steps, checkboxes with evidence, and exit tests | A step starts or finishes, or the plan is reconciled with the private plan |  |
+| `docs/process/session-loop.md` | `session-loop` | authoritative | How each build step goes from roadmap checkbox to merged PR | The review, hook or pull request process changes | `scripts/hooks/**` |
+| `docs/runbook.md` | `runbook` | authoritative | How the owner sets up, hardens and recovers the host, step by step | A setup, recovery or operations step changes, or a file under deploy/system changes | `deploy/system/**` |
+| `docs/security.md` | `security` | authoritative | The threat model, trust boundaries and secrets-handling rules at a glance; the controls log itself lives in security-controls | A new kind of secret, a new trust boundary or a change to the threat model appears |  |
+| `docs/security/controls.md` | `security-controls` | authoritative | The invariants S1 to S12 and the one log of every control that enforces them | A security control is added, changed or removed | `scripts/hooks/**`, `.github/workflows/**`, `.claude/settings.json`, `.gitignore` |
+<!-- docsync:end registry -->

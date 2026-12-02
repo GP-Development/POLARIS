@@ -43,9 +43,11 @@ BACKTICKED = re.compile(r"`([^`\n]+)`")
 # accidental weakening shows up as a failure instead of a silent gap.
 REQUIRED_DENY = (
     "Read(~/.ssh/**)",
-    "Read(/etc/polaris/secrets/**)",
+    "Read(//etc/polaris/secrets/**)",  # `//` = absolute path; a single `/` is project-relative
     "Read(./.env)",
     "Read(./.env.*)",
+    "Edit(/docs/.docsync-state.json)",  # the review ledger changes only via docsync
+    "Write(/docs/.docsync-state.json)",
     "Bash(git push --force:*)",
     "Bash(git push -f:*)",
     "Bash(git commit --no-verify:*)",
@@ -96,10 +98,25 @@ class ClaudeSettingsTest(unittest.TestCase):
             self.assertIn(rule, deny, f"missing deny rule {rule}")
 
     def test_only_known_top_level_keys(self) -> None:
-        # No hooks, env or allow-list here: any of those is a new control and needs its
-        # own row in docs/security/controls.md and its own test.
-        self.assertEqual(set(self.data), {"permissions"})
+        # Any other key (env, allow-list, more hooks) is a new control and needs its own
+        # row in docs/security/controls.md and its own test.
+        self.assertEqual(set(self.data), {"permissions", "hooks"})
         self.assertEqual(set(self.data["permissions"]), {"deny"})
+        self.assertEqual(set(self.data["hooks"]), {"PostToolUse", "Stop"})
+
+    def test_docsync_hooks(self) -> None:
+        post = self.data["hooks"]["PostToolUse"][0]
+        self.assertEqual(post["matcher"], "Write|Edit|MultiEdit|NotebookEdit")
+        cmd = post["hooks"][0]["command"]
+        self.assertIn("docsync.py", cmd)
+        self.assertIn(" sync ", cmd)
+        self.assertIn("exit 2", cmd)  # exit 2 is how a PostToolUse hook shows stderr
+        stop = self.data["hooks"]["Stop"][0]["hooks"][0]["command"]
+        self.assertIn("docsync.py", stop)
+        self.assertIn(" check ", stop)
+        self.assertIn(
+            "exit 2", stop
+        )  # exit 2 stops Claude from finishing on a red tree
 
     def test_no_secrets_or_identifying_values(self) -> None:
         text = self.path.read_text(encoding="utf-8")
@@ -161,7 +178,8 @@ class DataFlowDocTest(unittest.TestCase):
         path = REPO / "docs" / "architecture" / "data-flow.md"
         self.assertTrue(path.is_file(), "docs/architecture/data-flow.md is missing")
         text = path.read_text(encoding="utf-8")
-        self.assertTrue(text.startswith("# "), "needs a top-level heading")
+        body = text.split("\n---\n", 1)[-1]  # skip front matter
+        self.assertRegex(body, r"(?m)^# ", "needs a top-level heading")
         self.assertIn("## Flows built so far", text)
         self.assertIn("## How to update this file", text)
 

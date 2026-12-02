@@ -1,0 +1,13 @@
+# docsync configuration (docs/documentation-system.md, Keystone Lite).
+tier = "lite"
+
+# Files that must not carry front matter. Each glob has to match a file, so a stale
+# entry fails the check instead of hiding a missing file.
+exclude = [
+  ".github/pull_request_template.md",  # front matter would show in every PR body
+  "docs/adr/TEMPLATE.md",              # a copy-me template, not a record
+]
+
+# The roadmap is the only work tracker. A draft or stub doc must be named on an
+# unchecked box in this file.
+roadmap = "docs/plan/roadmap.md"

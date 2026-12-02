@@ -67,7 +67,12 @@ amendment and the original text disagree, the amendment wins. The reasons are in
     brute-forced from a CI log.
 12. **Unstaged check.** `check --staged` also fails on unstaged or untracked files
     under `docs/`, `CLAUDE.md`, `README.md` and the ledger.
-13. **Not implemented (Full tier):** anchor checks, `data/` schemas, `docs/workflows/`,
+13. **Claude Code hook exit codes** (verified against the current Claude Code docs).
+    The `PostToolUse` sync hook ends in `|| exit 2`, not `|| echo ...`: a `PostToolUse`
+    hook shows stderr to Claude only on exit 2, and exit 2 there cannot block the tool,
+    which has already run. Absolute paths in permission rules need `//`
+    (`Read(//etc/polaris/secrets/**)`); a single `/` means project-relative.
+14. **Not implemented (Full tier):** anchor checks, `data/` schemas, `docs/workflows/`,
     branch-protection records. A `.docsync.toml` with `tier = "full"` is refused.
 
 ---
@@ -357,6 +362,7 @@ GENERATED_BLOCK_RE = re.compile(
     r"<!-- docsync:begin ([a-z0-9._-]+) -->\n.*?<!-- docsync:end \1 -->", re.S
 )
 
+
 def fingerprint(body: str) -> str:
     stripped = GENERATED_BLOCK_RE.sub("", body)
     norm = "\n".join(line.rstrip() for line in stripped.strip().splitlines())
@@ -382,16 +388,21 @@ def glob_to_regex(pattern: str) -> re.Pattern[str]:
     i, out = 0, []
     while i < len(pattern):
         if pattern.startswith("**/", i):
-            out.append("(?:[^/]+/)*"); i += 3
+            out.append("(?:[^/]+/)*")
+            i += 3
         elif pattern.startswith("**", i):
-            out.append(".*"); i += 2
+            out.append(".*")
+            i += 2
         elif pattern[i] == "*":
-            out.append("[^/]*"); i += 1
+            out.append("[^/]*")
+            i += 1
         elif pattern[i] == "?":
-            out.append("[^/]"); i += 1
+            out.append("[^/]")
+            i += 1
         else:
-            out.append(re.escape(pattern[i])); i += 1
-    return re.compile("".join(out))   # use .fullmatch()
+            out.append(re.escape(pattern[i]))
+            i += 1
+    return re.compile("".join(out))  # use .fullmatch()
 ```
 
 **The fingerprint of a glob** is the SHA-256 (first 16 hex chars) over the
