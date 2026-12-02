@@ -1,0 +1,39 @@
+---
+id: T-064
+title: "Add the dependency-manifest change rule to policy.yml"
+status: not_started
+priority: P0
+produces: [templates/managed-repo/.github/workflows/policy.yml, tests/unit/test_managed_repo_templates.py]
+blocked_by: [T-061]
+updated: 2026-12-02
+roadmap: "M0 — Hardening / GitHub and repo controls (in each managed repo)"
+---
+
+# T-064 — Add the dependency-manifest change rule to policy.yml
+
+## Goal
+
+policy.yml fails a PR that contains dependency manifest changes unless the owner signs off.
+
+## Who does it
+
+**Both**
+
+It ships in the managed repo's workflow, which the owner installs.
+
+- Claude Code: writes the rule and the fixture test.
+- Owner: installs it in each managed repo.
+
+## Definition of done
+
+- [ ] A fixture PR with the change fails the rule; one without passes.
+- [ ] The test was written first and failed before the change; `ruff`, `mypy --strict` and the unit tests pass.
+- [ ] `docs/security/controls.md` has a row for this control naming S6 and its test.
+- [ ] Every path in `produces` exists and none is a `stub` or `draft`.
+- [ ] Every doc in `produces` has been re-read and reviewed.
+- [ ] `python3 scripts/docsync.py check` passes.
+
+## Notes
+
+- Roadmap line covered: `policy.yml` rules: dependency manifest changes
+- Security invariant(s): S6.

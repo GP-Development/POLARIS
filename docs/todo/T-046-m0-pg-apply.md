@@ -1,0 +1,35 @@
+---
+id: T-046
+title: "Install PostgreSQL 16 socket-only on the host"
+status: not_started
+priority: P0
+produces: []
+blocked_by: [T-045, T-029]
+updated: 2026-12-02
+roadmap: "M0 — Hardening / Host and users"
+---
+
+# T-046 — Install PostgreSQL 16 socket-only on the host
+
+## Goal
+
+The database is reachable only through the local socket, as the one mapped role.
+
+## Who does it
+
+**Human required**
+
+Applying anything in `deploy/system/` to a host is the owner's, by hand, as admin (CLAUDE.md section 2).
+
+Claude Code must not do this step. It may only explain it or update docs afterwards.
+
+## Definition of done
+
+- [ ] The runbook step's Verify output matches its Expected output on the host.
+- [ ] The date applied is noted here (no host names or IPs).
+- [ ] The owner has recorded the result in this TODO's Notes (no secrets, no identifying data) and set the status.
+
+## Notes
+
+- Roadmap line covered: PostgreSQL 16 on the Unix socket only; peer auth maps `polaris` to role `polaris_rw`.
+- Security invariant(s): supports S1.
