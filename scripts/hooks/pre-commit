@@ -17,6 +17,18 @@ set -euo pipefail
 
 denylist="${POLARIS_DENYLIST:-$HOME/.config/polaris/denylist.txt}"
 
+# Roadmap evidence check: when the roadmap is staged, check the STAGED text (not the
+# working copy). Ticked boxes need a test or human marker; the reconciled date must be
+# valid. Runs before the S12 scan because an empty added-lines diff exits early below.
+if git diff --cached --name-only | grep -qx 'docs/plan/roadmap.md'; then
+  repo_root="$(git rev-parse --show-toplevel)"
+  if ! git show :docs/plan/roadmap.md \
+    | python3 "$repo_root/scripts/check_roadmap.py" --roadmap /dev/stdin --repo-root "$repo_root"; then
+    echo "pre-commit: roadmap check failed; fix docs/plan/roadmap.md (see its 'Checkbox rule')." >&2
+    exit 1
+  fi
+fi
+
 # Only the lines being added, without the diff's own "+++" file headers.
 added="$(git diff --cached --no-color --unified=0 --diff-filter=ACMR \
   | grep -E '^\+' | grep -vE '^\+\+\+ ' || true)"

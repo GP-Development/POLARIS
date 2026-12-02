@@ -30,6 +30,7 @@ Add one row per control as it is built. Keep rows short; link to code and tests.
 | Pre-commit identity check | S12 | `scripts/hooks/pre-commit` + local denylist outside the repo | Commit a fixture email; the commit is blocked | Repo setup |
 | Claude Code permission rules | S1, S12 (defence in depth) | `.claude/settings.json` | Ask Claude Code to read `~/.ssh`; it is refused | Repo setup |
 | Human-merge only, PR template | S5 | Repo process; ruleset from M0 | Bot PR cannot merge without approval | Repo setup |
+| Roadmap evidence check (process integrity; not one of S1–S12) | none; supports S5 review by keeping progress claims honest | `scripts/check_roadmap.py`, run by `scripts/hooks/pre-commit` and `.github/workflows/roadmap-check.yml`; read-only, no code execution, path containment | `tests/unit/test_check_roadmap.py`: `..`, absolute path and symlink escape rejected | Process step, ADR 0001 |
 
 Note: Claude Code permission rules and `CLAUDE.md` reduce mistakes. They are not the
 security boundary. The boundaries are Unix users, systemd limits, the egress proxy,

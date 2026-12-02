@@ -1,5 +1,19 @@
 # POLARIS — Build roadmap (v1)
 
+Last reconciled with private plan: 2026-12-02
+
+**Checkbox rule.** A ticked box (`- [x]`) must end with evidence, checked by
+`scripts/check_roadmap.py` in the pre-commit hook and in CI:
+
+- `(test: tests/invariants/test_example.py::test_name)` — a test that exists under
+  `tests/`. The `::name` part is optional.
+- `(human: what you personally checked)` — for things only the owner can verify
+  (credentials, "one traced task explained back"). Only the owner adds this marker;
+  Claude Code never ticks a box with it.
+
+The date above is refreshed by the owner each time the roadmap is compared with the
+private plan. After 30 days the check warns; a missing or future date fails it.
+
 This is the generic, repo-safe version of the implementation plan. It names no real
 project, host, account or budget figure (invariant S12). Instance-specific values
 (hostnames, repo names, IDs, runner providers, spending limits) live in the private
