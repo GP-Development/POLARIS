@@ -1,6 +1,6 @@
 # 0006 — Adopt docsync: documentation staleness is a build failure
 
-- Status: accepted
+- Status: superseded by 0008
 - Date: 2026-12-02
 - Roadmap step: none (out-of-band process step requested by the owner)
 

@@ -8,6 +8,6 @@ exclude = [
   "docs/adr/TEMPLATE.md",              # a copy-me template, not a record
 ]
 
-# The roadmap is the only work tracker. A draft or stub doc must be named on an
-# unchecked box in this file.
+# The reference plan. Each TODO's `roadmap` key must name one of its headings
+# ("Section" or "Section / Sub-section"), or be `none`. Work is tracked in docs/todo.
 roadmap = "docs/plan/roadmap.md"

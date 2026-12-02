@@ -74,7 +74,7 @@ Each PR updates every doc it affects, in the same PR:
 | Makes a design choice the roadmap did not | A new `docs/adr/NNNN-title.md` (copy `docs/adr/TEMPLATE.md`) |
 | Changes setup, recovery or operations | `docs/runbook.md` |
 | Adds a config key | `config.example.toml`, with a comment |
-| Completes a roadmap checkbox | Tick it in `docs/plan/roadmap.md` |
+| Starts, finishes or drops a piece of work | Its `docs/todo/T-NNN-*.md` file (`status`, `updated`). The roadmap is reference only: never tick its boxes |
 
 Write for a reader who wants to understand the system fully: plain words, short
 sentences, the reason behind each choice.
@@ -98,10 +98,19 @@ In short:
   then run `python3 scripts/docsync.py review <doc_id> --by claude-code --note "<what you
   checked>"`. The note must name every stale dependency. Never review a doc you have not
   just re-read. If you cannot tell whether it is true, set `status: draft`, write down
-  what is unknown, and add an unchecked roadmap box that names the doc.
+  what is unknown, and list the doc in the `produces` of a TODO.
 - Never edit a generated file or the text between `docsync` markers, never edit
   `docs/.docsync-state.json`, never edit an accepted ADR's body, never delete an ADR
   (write a new one that supersedes it).
+- **Before starting work:** run `python3 scripts/docsync.py status` and `check`, and fix
+  a tree that already fails. Read the doc that owns what you will change. Find the TODO
+  for the work (`docs/todo/README.md`) and, when you start, set it to `in_progress` with
+  today's date in `updated`. Heed any "TODO warnings" for items that look abandoned.
+- **Work is tracked in TODOs** (`docs/todo/`), created with
+  `python3 scripts/docsync.py new-todo <slug> --title "..." --priority P2 --roadmap "<section>"`.
+  Never delete one: set it to `dropped` and write `## Why dropped`. Never mark one `done`
+  while something it produces is a `draft` or `stub`, or a produced doc has not been
+  re-read and reviewed.
 - A new doc needs front matter with every required key (spec section 4.2). Use
   `python3 scripts/docsync.py new-adr <slug> --title "..."` for a new ADR.
 - Tell the owner every security-relevant step you take, as in section 2.
@@ -122,9 +131,10 @@ The registry of every document, built by the engine:
 | `docs/adr/README.md` | `adr-index` | generated | The list of every decision record and its status | Never by hand: regenerate after any decision record changes |  |
 | `docs/architecture/data-flow.md` | `data-flow` | authoritative | How tasks, jobs, files and records move, and which flows are actually built | A change alters how something moves, or a described network rule changes | `deploy/system/nftables/**`, `deploy/system/squid/**` |
 | `docs/documentation-system.md` | `documentation-system` | authoritative | The rules, file formats, checks and automation of the documentation engine | Any change to scripts/docsync.py, its hooks, its CI job, or its checks | `scripts/docsync.py`, `tests/unit/test_docsync.py`, `scripts/hooks/**`, `.github/workflows/**`, `.claude/settings.json` |
-| `docs/plan/roadmap.md` | `roadmap` | authoritative | The build plan: stages, steps, checkboxes with evidence, and exit tests | A step starts or finishes, or the plan is reconciled with the private plan |  |
-| `docs/process/session-loop.md` | `session-loop` | authoritative | How each build step goes from roadmap checkbox to merged PR | The review, hook or pull request process changes | `scripts/hooks/**` |
+| `docs/plan/roadmap.md` | `roadmap` | authoritative | The reference build plan: stages, steps and exit tests (frozen; progress lives in docs/todo) | The plan itself changes, or it is reconciled with the private plan |  |
+| `docs/process/session-loop.md` | `session-loop` | authoritative | How each build step goes from TODO to merged PR | The review, hook or pull request process changes | `scripts/hooks/**` |
 | `docs/runbook.md` | `runbook` | authoritative | How the owner sets up, hardens and recovers the host, step by step | A setup, recovery or operations step changes, or a file under deploy/system changes | `deploy/system/**` |
 | `docs/security.md` | `security` | authoritative | The threat model, trust boundaries and secrets-handling rules at a glance; the controls log itself lives in security-controls | A new kind of secret, a new trust boundary or a change to the threat model appears |  |
 | `docs/security/controls.md` | `security-controls` | authoritative | The invariants S1 to S12 and the one log of every control that enforces them | A security control is added, changed or removed | `scripts/hooks/**`, `.github/workflows/**`, `.claude/settings.json`, `.gitignore` |
+| `docs/todo/README.md` | `todo-index` | generated | The list and status counts of every TODO | Never by hand: regenerate after any TODO changes |  |
 <!-- docsync:end registry -->

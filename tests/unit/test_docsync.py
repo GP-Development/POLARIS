@@ -221,23 +221,6 @@ class StructureTest(RepoCase):
         self.put(".docsync.toml", 'tier = "full"\n')
         self.assertFails(self.sync(), 'tier must be "lite"')
 
-    def test_draft_doc_must_be_tracked_in_roadmap(self) -> None:
-        self.put("docs/d.md", fm("drafty", status="draft"))
-        self.assertFails(self.sync(), "no unchecked roadmap box")
-        self.put("docs/plan/roadmap.md", "# Plan\n\n- [ ] Finish docs/d.md\n")
-        self.put(".docsync.toml", 'tier = "lite"\n')  # default roadmap path matches
-        self.assertFails(self.sync(), "docs/plan/roadmap.md: front matter")
-        self.put(
-            "docs/plan/roadmap.md",
-            fm("roadmap", extra="\n- [ ] Finish docs/d.md\n"),
-        )
-        self.assertClean(self.sync())
-        self.put(
-            "docs/plan/roadmap.md",
-            fm("roadmap", extra="\n- [x] Finish docs/d.md\n"),
-        )
-        self.assertFails(self.sync(), "no unchecked roadmap box")
-
     def test_security_doc_needs_its_sections(self) -> None:
         self.put("docs/security.md", fm("security", extra="\n## Threat model\n"))
         rep = self.sync()
@@ -635,6 +618,310 @@ class AdrTest(RepoCase):
     def test_index_lists_adrs(self) -> None:
         self.sync()
         self.assertIn("0001-first.md", (self.root / "docs/adr/README.md").read_text())
+
+
+ROADMAP_FIXTURE = fm(
+    "roadmap",
+    extra="\n## M0 — Hardening\n\n### Host and users\n\n### Exit test\n\n## Stage P\n",
+)
+
+
+def todo_text(
+    todo_id: str = "T-001",
+    *,
+    status: str = "not_started",
+    priority: str = "P2",
+    produces: str = "[]",
+    blocked_by: str = "[]",
+    updated: str = "2026-12-01",
+    roadmap: str = '"M0 — Hardening / Host and users"',
+    body: str | None = None,
+    extra_key: str = "",
+) -> str:
+    sections = (
+        body
+        if body is not None
+        else (
+            "## Goal\n\nSomething becomes possible.\n\n"
+            "## Definition of done\n\n- [ ] A checkable condition.\n"
+        )
+    )
+    return (
+        "---\n"
+        f"id: {todo_id}\n"
+        f"title: Title of {todo_id}\n"
+        f"status: {status}\n"
+        f"priority: {priority}\n"
+        f"produces: {produces}\n"
+        f"blocked_by: {blocked_by}\n"
+        f"updated: {updated}\n"
+        f"roadmap: {roadmap}\n"
+        f"{extra_key}"
+        "---\n\n"
+        f"# {todo_id}\n\n{sections}"
+    )
+
+
+class TodoTest(RepoCase):
+    files: ClassVar[dict[str, str]] = {
+        **BASE,
+        "docs/plan/roadmap.md": ROADMAP_FIXTURE,
+    }
+
+    def test_empty_protocol_is_clean_and_rollup_exists(self) -> None:
+        self.assertClean(self.sync())
+        rollup = (self.root / "docs/todo/README.md").read_text()
+        self.assertIn("No TODOs yet", rollup)
+        self.assertIn("docs/todo/README.md", (self.root / "docs/README.md").read_text())
+
+    def test_new_todo_scaffold_and_permanent_ids(self) -> None:
+        self.sync()
+        code, _ = self.cli(
+            "new-todo", "first-thing", "--title", "First thing", "--priority", "P1"
+        )
+        self.assertEqual(code, 0)
+        first = self.root / "docs/todo/T-001-first-thing.md"
+        text = first.read_text()
+        self.assertIn("status: not_started", text)
+        self.assertIn("priority: P1", text)
+        self.assertIn("## Definition of done", text)
+        self.assertIn("roadmap: none", text)
+        self.assertClean(self.check())
+        self.put("docs/todo/T-007-seventh.md", todo_text("T-007"))
+        self.sync()
+        code, _ = self.cli(
+            "new-todo", "next-one", "--title", "Next", "--priority", "P3"
+        )
+        self.assertEqual(code, 0)
+        self.assertTrue((self.root / "docs/todo/T-008-next-one.md").is_file())
+
+    def test_new_todo_rejects_bad_input(self) -> None:
+        bad = [
+            ("../evil", "t", "P1"),
+            ("Bad Slug", "t", "P1"),
+            ("ok-slug", "", "P1"),
+            ("ok-slug", 'has "quote"', "P1"),
+            ("ok-slug", "multi\nline", "P1"),
+            ("ok-slug", "t", "P9"),
+        ]
+        for slug, title, priority in bad:
+            with self.subTest(slug=slug, title=title, priority=priority):
+                code, _ = self.cli(
+                    "new-todo", slug, "--title", title, "--priority", priority
+                )
+                self.assertEqual(code, 2)
+        self.assertEqual(list((self.root / "docs/todo").glob("T-*")), [])
+
+    def test_ids_are_never_reused_and_deletion_fails(self) -> None:
+        self.put("docs/todo/T-001-a.md", todo_text("T-001"))
+        self.assertClean(self.sync())
+        (self.root / "docs/todo/T-001-a.md").unlink()
+        self.assertFails(self.sync(), "T-001 was deleted")
+        # The tree is red (T-001 is gone), so the command exits 1, but the id is T-002.
+        self.cli("new-todo", "later", "--title", "Later", "--priority", "P2")
+        self.assertTrue((self.root / "docs/todo/T-002-later.md").is_file())  # not T-001
+
+    def test_shape_errors(self) -> None:
+        cases = {
+            "docs/todo/T-001-a.md": (todo_text("T-002"), "must start with its id"),
+            "docs/todo/not-a-todo.md": (
+                todo_text("T-001"),
+                "must be named T-NNN-slug.md",
+            ),
+            "docs/todo/T-001-b.md": (todo_text("T-001", status="wip"), "status 'wip'"),
+            "docs/todo/T-001-c.md": (
+                todo_text("T-001", priority="P7"),
+                "priority 'P7'",
+            ),
+            "docs/todo/T-001-d.md": (
+                todo_text("T-001", updated="yesterday"),
+                "updated",
+            ),
+            "docs/todo/T-001-e.md": (
+                todo_text("T-001", extra_key="colour: red\n"),
+                "unknown key",
+            ),
+            "docs/todo/T-001-f.md": (
+                todo_text("T-001", body="## Goal\n\nx\n"),
+                "missing section '## Definition of done'",
+            ),
+            "docs/todo/T-001-g.md": (
+                todo_text("T-001", produces="[../etc/passwd]"),
+                "unsafe produces path",
+            ),
+            "docs/todo/T-001-h.md": (
+                todo_text("T-001", produces="[/etc/passwd]"),
+                "unsafe produces path",
+            ),
+        }
+        for path, (text, needle) in cases.items():
+            with self.subTest(path):
+                self.put(path, text)
+                self.assertFails(self.sync(), needle)
+                (self.root / path).unlink()
+
+    def test_duplicate_ids_fail(self) -> None:
+        self.put("docs/todo/T-001-a.md", todo_text("T-001"))
+        self.put("docs/todo/T-001-b.md", todo_text("T-001"))
+        self.assertFails(self.sync(), "duplicate TODO id T-001")
+
+    def test_done_requires_produces_to_exist_and_not_be_draft(self) -> None:
+        self.put(
+            "docs/todo/T-001-a.md",
+            todo_text("T-001", status="done", produces="[docs/new.md]"),
+        )
+        self.assertFails(self.sync(), "done, but docs/new.md does not exist")
+        self.put("docs/new.md", fm("newdoc", status="draft"))
+        self.assertFails(self.sync(), "done, but docs/new.md is 'draft'")
+
+    def test_dropped_needs_why_dropped(self) -> None:
+        self.put("docs/todo/T-001-a.md", todo_text("T-001", status="dropped"))
+        self.assertFails(self.sync(), "missing section '## Why dropped'")
+        body = (
+            "## Goal\n\nx\n\n## Definition of done\n\n- [ ] y\n\n"
+            "## Why dropped\n\nNo longer needed.\n"
+        )
+        self.put(
+            "docs/todo/T-001-a.md", todo_text("T-001", status="dropped", body=body)
+        )
+        self.assertClean(self.sync())
+
+    def test_blocked_requires_resolvable_blockers(self) -> None:
+        self.put("docs/todo/T-001-a.md", todo_text("T-001", status="blocked"))
+        self.assertFails(self.sync(), "blocked but blocked_by is empty")
+        self.put(
+            "docs/todo/T-001-a.md",
+            todo_text("T-001", status="blocked", blocked_by="[T-009]"),
+        )
+        self.assertFails(self.sync(), "blocked_by unknown TODO 'T-009'")
+        self.put("docs/todo/T-002-b.md", todo_text("T-002"))
+        self.put(
+            "docs/todo/T-001-a.md",
+            todo_text("T-001", status="blocked", blocked_by="[T-002]"),
+        )
+        self.assertClean(self.sync())
+
+    def test_draft_and_stub_docs_must_be_produced_by_a_live_todo(self) -> None:
+        self.put("docs/d.md", fm("drafty", status="draft"))
+        self.assertFails(self.sync(), "no non-dropped TODO lists it in produces")
+        self.put("docs/todo/T-001-a.md", todo_text("T-001", produces="[docs/d.md]"))
+        self.assertClean(self.sync())
+        body = (
+            "## Goal\n\nx\n\n## Definition of done\n\n- [ ] y\n\n"
+            "## Why dropped\n\nNo.\n"
+        )
+        self.put(
+            "docs/todo/T-001-a.md",
+            todo_text("T-001", status="dropped", produces="[docs/d.md]", body=body),
+        )
+        self.assertFails(self.sync(), "no non-dropped TODO lists it in produces")
+
+    def test_roadmap_link_must_resolve(self) -> None:
+        self.put(
+            "docs/todo/T-001-a.md",
+            todo_text("T-001", roadmap='"M0 — Hardening / No such part"'),
+        )
+        self.assertFails(
+            self.sync(), "roadmap heading 'M0 — Hardening / No such part' not found"
+        )
+        for good in (
+            '"M0 — Hardening"',
+            '"Stage P"',
+            '"M0 — Hardening / Exit test"',
+            "none",
+        ):
+            with self.subTest(good):
+                self.put("docs/todo/T-001-a.md", todo_text("T-001", roadmap=good))
+                self.assertClean(self.sync())
+        self.put(
+            "docs/todo/T-001-a.md",
+            todo_text("T-001", roadmap='"M0 — Hardening / Host and users"'),
+        )
+        self.sync()
+        (self.root / "docs/plan/roadmap.md").write_text(
+            ROADMAP_FIXTURE.replace("### Host and users", "### Renamed")
+        )
+        self.assertFails(
+            self.sync(), "heading 'M0 — Hardening / Host and users' not found"
+        )
+
+    def test_missing_roadmap_file_fails_unless_todo_says_none(self) -> None:
+        (self.root / "docs/plan/roadmap.md").unlink()
+        self.put("docs/todo/T-001-a.md", todo_text("T-001", roadmap="none"))
+        self.assertClean(self.sync())
+        self.put("docs/todo/T-001-a.md", todo_text("T-001"))
+        self.assertFails(self.sync(), "roadmap file docs/plan/roadmap.md is missing")
+
+    def test_done_needs_a_review_of_every_produced_doc(self) -> None:
+        self.put("docs/new.md", fm("newdoc", extra="\nNew doc body.\n"))
+        self.put("src/tool.py", "x = 1\n")
+        self.put(
+            "docs/todo/T-001-a.md",
+            todo_text("T-001", status="done", produces="[docs/new.md, src/tool.py]"),
+        )
+        self.assertFails(self.sync(), "has not been reviewed since it last changed")
+        code, _ = self.cli(
+            "review",
+            "newdoc",
+            "--by",
+            "tester",
+            "--note",
+            "Re-read newdoc in full for the done gate; it matches the goal.",
+        )
+        self.assertEqual(code, 0)
+        self.assertClean(self.check())  # the code file only has to exist
+        self.put("docs/new.md", fm("newdoc", extra="\nEdited after review.\n"))
+        self.assertFails(self.sync(), "has not been reviewed since it last changed")
+
+    def test_rollup_sorts_by_priority_then_id_and_is_idempotent(self) -> None:
+        self.put("docs/todo/T-001-low.md", todo_text("T-001", priority="P3"))
+        self.put(
+            "docs/todo/T-002-urgent.md",
+            todo_text("T-002", priority="P0", status="in_progress"),
+        )
+        self.put("docs/todo/T-003-mid.md", todo_text("T-003", priority="P3"))
+        self.sync()
+        rollup = (self.root / "docs/todo/README.md").read_text()
+        self.assertLess(rollup.index("T-002"), rollup.index("T-001"))
+        self.assertLess(rollup.index("T-001"), rollup.index("T-003"))
+        self.assertIn("in_progress: 1", rollup)
+        first = self.snapshot()
+        self.assertEqual(self.sync().changed, [])  # type: ignore[attr-defined]
+        self.assertEqual(self.snapshot(), first)
+
+    def test_rollup_edit_is_caught(self) -> None:
+        self.put("docs/todo/T-001-a.md", todo_text("T-001"))
+        self.sync()
+        path = self.root / "docs/todo/README.md"
+        path.write_text(path.read_text().replace("not_started: 1", "not_started: 0"))
+        self.assertFails(self.check(), "docs/todo/README.md")
+
+    def test_status_warns_about_old_in_flight_items_but_check_never_does(self) -> None:
+        self.put(
+            "docs/todo/T-001-old.md",
+            todo_text("T-001", status="in_progress", updated="2026-01-01"),
+        )
+        self.put(
+            "docs/todo/T-002-new.md",
+            todo_text("T-002", status="in_progress", updated="2026-12-01"),
+        )
+        self.put("docs/todo/T-003-idle.md", todo_text("T-003", updated="2020-01-01"))
+        self.sync()
+        out = io.StringIO()
+        with (
+            mock.patch.object(docsync, "find_root", return_value=self.root),
+            mock.patch.object(docsync, "_today", return_value="2026-12-02"),
+            redirect_stdout(out),
+        ):
+            docsync.main(["status"])
+        text = out.getvalue()
+        self.assertIn("T-001", text.split("TODO warnings")[1])
+        self.assertNotIn("T-002", text.split("TODO warnings")[1])  # fresh
+        self.assertNotIn("T-003", text.split("TODO warnings")[1])  # not in flight
+        with mock.patch.object(docsync, "_today", side_effect=AssertionError("clock")):
+            self.assertClean(
+                self.check()
+            )  # check stays clock-free and never fails on age
 
 
 class WorkflowTest(RepoCase):

@@ -28,7 +28,8 @@ announced to the user when it is implemented and logged in `docs/security.md`
 POLARIS adopts the **Lite** tier. These amendments resolve conflicts between the
 original spec and this repository's rules (`CLAUDE.md`, ADRs 0001 to 0005). Where an
 amendment and the original text disagree, the amendment wins. The reasons are in
-[ADR 0006](adr/0006-adopt-docsync.md) and [ADR 0007](adr/0007-docsync-security-baseline.md).
+[ADR 0006](adr/0006-adopt-docsync.md), [ADR 0007](adr/0007-docsync-security-baseline.md) and
+[ADR 0008](adr/0008-adopt-todo-tracking.md) (which replaces one decision in 0006).
 
 1. **ADR numbers.** The spec's `0001-adopt-docsync` and `0002-security-baseline` are
    ADRs 0006 and 0007 here, because 0001 to 0005 already exist.
@@ -52,14 +53,25 @@ amendment and the original text disagree, the amendment wins. The reasons are in
 6. **One home for the controls log.** `docs/security/controls.md` is the controls log.
    `docs/security.md` holds the threat model, trust boundaries and secrets handling,
    links to `controls.md` under "Security controls log", and does not restate it.
-7. **No TODO subsystem.** `docs/plan/roadmap.md` is the only tracker. `new-todo`,
-   `docs/todo/` and the TODO checks are not implemented. A `draft` or `stub` doc must be
-   named on a line with an unchecked roadmap box (`- [ ]`); otherwise the check fails.
+7. **TODO protocol adopted** (ADR 0008), as section 7 describes, with these additions.
+   The TODO front matter has one more required key, `roadmap`: `none`, or a heading of
+   the reference plan (`docs/plan/roadmap.md`, set in `.docsync.toml`) written
+   `Section` or `Section / Sub-section`. The check fails if the heading no longer
+   exists. `docs/plan/roadmap.md` is reference only: its boxes are frozen.
+   **Review gate:** a `done` TODO fails unless every produced Markdown doc has been
+   reviewed at its current content (`reviewed_fingerprint` in the ledger equals the
+   doc's fingerprint). `docsync status` prints a warning for any `in_progress`,
+   `blocked` or `in_review` TODO not updated for 30 days; it is a report, never a
+   failure, and `check` never reads the clock.
+   `new-todo` also takes `--roadmap` (default `none`) and ids are `T-NNN` from the
+   ledger's `todo_ids`, not from `next_ids`.
 8. **Tests live in `tests/unit/test_docsync.py`**, so the existing CI test discovery
    runs them.
-9. **Ledger shape.** `docs/.docsync-state.json` has `adr_ids` (every ADR id ever seen)
-   and `adrs` (accepted ADR to body fingerprint) instead of `next_ids`, `todos` and the
-   TODO registry. `updated` changes only when a doc or ADR is registered or reviewed.
+9. **Ledger shape.** `docs/.docsync-state.json` has `adr_ids` and `todo_ids` (every id
+   ever seen, so ids are never reused and deletion is detected), `adrs` (accepted ADR to
+   body fingerprint), and per doc a `reviewed_fingerprint` (the body fingerprint at the
+   last real `review`, null until then) in place of `next_ids` and `todos`. `updated`
+   changes only when a doc, ADR or TODO is registered or reviewed.
 10. **`run` takes a repository root** (`run(write, staged, root, today)`), so tests can
     point it at a temporary repository.
 11. **`allowlist-hash PATH:LINE`** prints the hash an allowlist entry needs. It is a

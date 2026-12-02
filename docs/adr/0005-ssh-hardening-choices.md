@@ -1,6 +1,6 @@
 # 0005 — SSH hardening values and key handling
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-02
 - Roadmap step: M0, "Host and users", first line; build step `m0/01-host-runbook`
 

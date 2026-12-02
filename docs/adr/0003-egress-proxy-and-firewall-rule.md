@@ -1,6 +1,6 @@
 # 0003 — Egress proxy and the egress firewall rule
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-02
 - Roadmap step: M0, "Egress proxy and job unit", first two lines; build step `m0/01-host-runbook`
 

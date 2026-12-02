@@ -68,6 +68,32 @@ ADR_SECTIONS = (
     "Security impact",
     "Consequences",
 )
+TODO_FILE_RE = re.compile(r"^docs/todo/(T-\d{3,})-([a-z0-9]+(?:-[a-z0-9]+)*)\.md$")
+TODO_INDEX = "docs/todo/README.md"
+TODO_KEYS = frozenset(
+    {
+        "id",
+        "title",
+        "status",
+        "priority",
+        "produces",
+        "blocked_by",
+        "updated",
+        "roadmap",
+    }
+)
+TODO_STATUSES = (
+    "not_started",
+    "in_progress",
+    "blocked",
+    "in_review",
+    "done",
+    "dropped",
+)
+IN_FLIGHT = ("in_progress", "blocked", "in_review")
+PRIORITIES = ("P0", "P1", "P2", "P3")
+STALE_TODO_DAYS = 30
+ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SECURITY_DOC = "docs/security.md"
 SECURITY_SECTIONS = (
     "Threat model",
@@ -87,7 +113,7 @@ DOC_KEYS = frozenset(
         "generated_by",
     }
 )
-GENERATED_IDS = frozenset({"docs-index", "adr-index"})
+GENERATED_IDS = frozenset({"docs-index", "adr-index", "todo-index"})
 STATUSES = ("authoritative", "draft", "stub", "generated")
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
@@ -196,6 +222,26 @@ class Adr:
 
 
 @dataclass
+class Todo:
+    path: str
+    todo_id: str
+    meta: dict[str, FMValue]
+    body: str
+
+    @property
+    def status(self) -> str:
+        return str(self.meta.get("status", ""))
+
+    @property
+    def priority(self) -> str:
+        return str(self.meta.get("priority", ""))
+
+    def listing(self, key: str) -> list[str]:
+        value = self.meta.get(key)
+        return [str(x) for x in value] if isinstance(value, list) else []
+
+
+@dataclass
 class Report:
     failures: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
@@ -204,6 +250,7 @@ class Report:
     stale: dict[str, list[str]] = field(default_factory=dict)
     edges: dict[str, dict[str, str]] = field(default_factory=dict)
     docs: dict[str, Doc] = field(default_factory=dict)
+    todos: dict[str, Todo] = field(default_factory=dict)
     changed: list[str] = field(default_factory=list)
 
     def fail(self, message: str) -> None:
@@ -499,6 +546,8 @@ def load_docs(
     for rel in files:
         if not rel.endswith(".md") or rel in excluded or ADR_FILE_RE.match(rel):
             continue
+        if rel.startswith("docs/todo/") and rel != TODO_INDEX:
+            continue  # TODO files have their own shape (load_todos)
         text = _read_text(root, rel, rep)
         if text is None:
             continue
@@ -564,6 +613,125 @@ def validate_docs(
 
 
 # --------------------------------------------------------------------------- ADRs
+
+
+def load_todos(
+    root: Path, files: list[str], excluded: set[str], rep: Report
+) -> dict[str, Todo]:
+    todos: dict[str, Todo] = {}
+    for rel in files:
+        if not rel.startswith("docs/todo/") or not rel.endswith(".md"):
+            continue
+        if rel == TODO_INDEX or rel in excluded:
+            continue
+        match = TODO_FILE_RE.match(rel)
+        if not match:
+            rep.fail(f"{rel}: must be named T-NNN-slug.md (lowercase slug)")
+            continue
+        text = _read_text(root, rel, rep)
+        if text is None:
+            continue
+        try:
+            meta, body = parse_front_matter(text, TODO_KEYS)
+        except FrontMatterError as exc:
+            rep.fail(f"{rel}: front matter: {exc}")
+            continue
+        todo_id = match.group(1)
+        if meta.get("id") != todo_id:
+            rep.fail(
+                f"{rel}: filename must start with its id ({meta.get('id')!r} vs {todo_id})"
+            )
+            continue
+        for key in ("title", "roadmap"):
+            value = meta.get(key)
+            if not isinstance(value, str) or not value.strip():
+                rep.fail(f"{rel}: '{key}' is required and must be non-empty text")
+        for key in ("produces", "blocked_by"):
+            if not isinstance(meta.get(key), list):
+                rep.fail(f"{rel}: '{key}' is required (use [] if none)")
+        if meta.get("status") not in TODO_STATUSES:
+            rep.fail(
+                f"{rel}: status '{meta.get('status')}' is not one of {TODO_STATUSES}"
+            )
+        if meta.get("priority") not in PRIORITIES:
+            rep.fail(
+                f"{rel}: priority '{meta.get('priority')}' is not one of {PRIORITIES}"
+            )
+        updated = meta.get("updated")
+        if not isinstance(updated, str) or not ISO_DATE_RE.match(updated):
+            rep.fail(f"{rel}: 'updated' must be YYYY-MM-DD")
+        required = ["Goal", "Definition of done"]
+        if meta.get("status") == "dropped":
+            required.append("Why dropped")
+        for section in required:
+            if not re.search(rf"^## {re.escape(section)}\s*$", body, re.MULTILINE):
+                rep.fail(f"{rel}: missing section '## {section}'")
+        if todo_id in todos:
+            rep.fail(f"{rel}: duplicate TODO id {todo_id} (also {todos[todo_id].path})")
+            continue
+        todos[todo_id] = Todo(rel, todo_id, meta, body)
+    return todos
+
+
+def roadmap_headings(root: Path, cfg_roadmap: str) -> set[str] | None:
+    """`## A`, `## A / ### B`, ... as 'A', 'A / B'. None if the file is missing."""
+    path = root / cfg_roadmap
+    if not path.is_file():
+        return None
+    found: set[str] = set()
+    trail: list[str] = []
+    in_fence = False
+    for line in path.read_text(encoding="utf-8").replace("\r\n", "\n").split("\n"):
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        match = None if in_fence else re.match(r"^(#{2,4}) (.+?)\s*$", line)
+        if not match:
+            continue
+        depth = len(match.group(1)) - 2
+        trail = [*trail[:depth], match.group(2)]
+        found.add(" / ".join(trail))
+    return found
+
+
+def validate_todos(
+    root: Path,
+    todos: dict[str, Todo],
+    docs: dict[str, Doc],
+    cfg: Config,
+    rep: Report,
+) -> None:
+    headings: set[str] | None = None
+    if any(t.meta.get("roadmap") not in ("none", None) for t in todos.values()):
+        headings = roadmap_headings(root, cfg.roadmap)
+    for todo in sorted(todos.values(), key=lambda t: t.todo_id):
+        where = todo.path
+        for blocker in todo.listing("blocked_by"):
+            if blocker not in todos:
+                rep.fail(f"{where}: blocked_by unknown TODO '{blocker}'")
+        if todo.status == "blocked" and not todo.listing("blocked_by"):
+            rep.fail(f"{where}: blocked but blocked_by is empty")
+        for produced in todo.listing("produces"):
+            problem = path_error(produced)
+            if problem:
+                rep.fail(f"{where}: unsafe produces path {produced!r}: {problem}")
+                continue
+            if todo.status != "done":
+                continue
+            if not os.path.exists(root / produced):
+                rep.fail(f"{where}: done, but {produced} does not exist")
+            doc = docs.get(produced)
+            if doc is not None and doc.status in ("draft", "stub"):
+                rep.fail(f"{where}: done, but {produced} is '{doc.status}'")
+        wanted = todo.meta.get("roadmap")
+        if isinstance(wanted, str) and wanted != "none":
+            if headings is None:
+                rep.fail(f"{where}: roadmap file {cfg.roadmap} is missing")
+            elif wanted not in headings:
+                rep.fail(
+                    f"{where}: roadmap heading '{wanted}' not found in {cfg.roadmap} "
+                    "(use 'Section' or 'Section / Sub-section', or 'none')"
+                )
 
 
 def load_adrs(
@@ -721,6 +889,56 @@ def gen_adr_index(adrs: dict[str, Adr]) -> str:
         "The list of every decision record and its status",
         "Never by hand: regenerate after any decision record changes",
         "docs/adr/NNNN-*.md",
+        body,
+    )
+
+
+def gen_todo_index(todos: dict[str, Todo]) -> str:
+    counts = {status: 0 for status in TODO_STATUSES}
+    for todo in todos.values():
+        if todo.status in counts:
+            counts[todo.status] += 1
+    summary = " · ".join(f"{status}: {n}" for status, n in counts.items())
+    updates = sorted(str(t.meta.get("updated", "")) for t in todos.values())
+    newest = updates[-1] if updates else "-"
+    if todos:
+        ordered = sorted(
+            todos.values(),
+            key=lambda t: (
+                PRIORITIES.index(t.priority) if t.priority in PRIORITIES else 99,
+                t.todo_id,
+            ),
+        )
+        rows = [
+            "| ID | Title | Status | Priority | Updated | Roadmap |",
+            "| --- | --- | --- | --- | --- | --- |",
+        ]
+        for t in ordered:
+            link = _rel_link(TODO_INDEX, t.path)
+            rows.append(
+                f"| [{t.todo_id}]({link}) | {_cell(str(t.meta.get('title')))} "
+                f"| {t.status} | {t.priority} | {t.meta.get('updated')} "
+                f"| {_cell(str(t.meta.get('roadmap')))} |"
+            )
+        table = "\n".join(rows)
+    else:
+        table = "No TODOs yet."
+    body = (
+        "# TODO index\n\n"
+        "The work tracker. One file per item under `docs/todo/`; edit the item, never "
+        "this page. Create items with "
+        '`python3 scripts/docsync.py new-todo <slug> --title "..." --priority P2`. '
+        "Ids are permanent: a bad idea becomes `dropped` with a `## Why dropped`, "
+        "never a deletion. Each item points at a section of the reference plan "
+        "(`docs/plan/roadmap.md`) or says `none`.\n\n"
+        f"{summary}\n\nLast update: {newest}\n\n{table}"
+    )
+    return whole_file(
+        "todo-index",
+        "TODO index",
+        "The list and status counts of every TODO",
+        "Never by hand: regenerate after any TODO changes",
+        "docs/todo/T-*.md",
         body,
     )
 
@@ -977,21 +1195,20 @@ def check_links(root: Path, path: str, text: str, rep: Report) -> None:
 
 
 def check_draft_tracking(
-    root: Path, docs: dict[str, Doc], cfg: Config, rep: Report
+    docs: dict[str, Doc], todos: dict[str, Todo], rep: Report
 ) -> None:
-    pending = [d for d in docs.values() if d.status in ("draft", "stub")]
-    if not pending:
-        return
-    roadmap = root / cfg.roadmap
-    lines = (
-        roadmap.read_text(encoding="utf-8").splitlines() if roadmap.is_file() else []
-    )
-    open_boxes = [ln for ln in lines if re.match(r"^\s*[-*]\s+\[ \]\s", ln)]
-    for doc in pending:
-        if not any(doc.path in ln for ln in open_boxes):
+    """A draft or stub doc is an honest gap, so some live TODO must own closing it."""
+    produced = {
+        path
+        for todo in todos.values()
+        if todo.status != "dropped"
+        for path in todo.listing("produces")
+    }
+    for doc in sorted(docs.values(), key=lambda d: d.path):
+        if doc.status in ("draft", "stub") and doc.path not in produced:
             rep.fail(
-                f"{doc.path}: is '{doc.status}' but no unchecked roadmap box in "
-                f"{cfg.roadmap} names it (an honest gap needs a tracked item)"
+                f"{doc.path}: is '{doc.status}' but no non-dropped TODO lists it in "
+                "produces (an honest gap needs a tracked item)"
             )
 
 
@@ -1005,6 +1222,7 @@ def load_ledger(root: Path, rep: Report) -> dict[str, Any]:
         "adr_ids": [],
         "adrs": {},
         "docs": {},
+        "todo_ids": [],
     }
     path = root / LEDGER_PATH
     if not path.is_file():
@@ -1064,6 +1282,7 @@ def reconcile_ledger(
     root: Path,
     docs: dict[str, Doc],
     adrs: dict[str, Adr],
+    todos: dict[str, Todo],
     files: list[str],
     write: bool,
     rep: Report,
@@ -1087,6 +1306,7 @@ def reconcile_ledger(
                     "path": doc.path,
                     "fingerprint": doc.fp,
                     "verified_against": dict(edges),
+                    "reviewed_fingerprint": None,
                     "last_review": {
                         "date": stamp,
                         "by": "bootstrap",
@@ -1109,11 +1329,41 @@ def reconcile_ledger(
             "path": doc.path,
             "fingerprint": doc.fp,
             "verified_against": {e: recorded.get(e, edges[e]) for e in edges},
+            "reviewed_fingerprint": row.get("reviewed_fingerprint"),
             "last_review": row.get("last_review", {}),
         }
     for doc_id, row in sorted(old_rows.items()):
         if doc_id not in tracked and not write:
             rep.fail(f"{LEDGER_PATH}: row '{doc_id}' has no matching doc (run sync)")
+
+    # Done TODOs: every produced doc must have been reviewed at its current content.
+    by_path = {d.path: d for d in tracked.values()}
+    for todo in sorted(todos.values(), key=lambda t: t.todo_id):
+        if todo.status != "done":
+            continue
+        for produced in todo.listing("produces"):
+            made = by_path.get(produced)
+            if made is None:
+                continue
+            doc = made
+            if new_rows.get(doc.doc_id, {}).get("reviewed_fingerprint") != doc.fp:
+                rep.fail(
+                    f"{todo.path}: done, but {produced} has not been reviewed since it "
+                    f"last changed. Re-read it, then run: python3 scripts/docsync.py "
+                    f'review {doc.doc_id} --by <who> --note "<what you checked>"'
+                )
+
+    # TODOs: ids are permanent; a deleted file is a failure.
+    old_tids: list[str] = list(ledger["todo_ids"])
+    for tid in sorted(set(old_tids) - set(todos)):
+        rep.fail(
+            f"TODO {tid} was deleted; mark it dropped (with '## Why dropped') instead"
+        )
+    new_tids = sorted(set(old_tids) | set(todos))
+    if write and set(new_tids) - set(old_tids):
+        registered = True
+    if not write and set(todos) - set(old_tids):
+        rep.fail(f"{LEDGER_PATH}: TODO ids out of date (run sync)")
 
     # ADRs: ids are permanent, accepted bodies are immutable.
     old_ids: list[str] = list(ledger["adr_ids"])
@@ -1147,6 +1397,7 @@ def reconcile_ledger(
         "adr_ids": new_ids,
         "adrs": new_adrs,
         "docs": new_rows,
+        "todo_ids": new_tids,
     }
     if registered:
         desired["updated"] = today or _today()
@@ -1225,7 +1476,10 @@ def run(
     # Load (1) and validate.
     docs = load_docs(root, files, excluded, rep)
     adrs = load_adrs(root, files, excluded, rep)
+    todos = load_todos(root, files, excluded, rep)
+    rep.todos = todos
     validate_docs(root, docs, files, rep)
+    validate_todos(root, todos, docs, cfg, rep)
     check_supersession(adrs, rep)
     check_security_doc(root, rep)
 
@@ -1233,6 +1487,7 @@ def run(
     # be built before they exist on disk.
     gen_files: dict[str, str] = {}
     gen_files["docs/adr/README.md"] = gen_adr_index(adrs)
+    gen_files[TODO_INDEX] = gen_todo_index(todos)
     effective = {p: d for p, d in docs.items() if p not in gen_files}
     meta = _meta_of(effective)
     for rel, text in gen_files.items():
@@ -1289,11 +1544,11 @@ def run(
             {BLOCK_TARGETS[rel]} if rel in BLOCK_TARGETS else set(),
             rep,
         )
-    check_draft_tracking(root, docs, cfg, rep)
+    check_draft_tracking(docs, todos, rep)
 
     # Staleness and ledger (7).
     rep.docs = {d.doc_id: d for d in docs.values()}
-    reconcile_ledger(root, docs, adrs, files, write, rep, today)
+    reconcile_ledger(root, docs, adrs, todos, files, write, rep, today)
     return rep
 
 
@@ -1398,6 +1653,24 @@ def cmd_status(root: Path) -> int:
     print(f"Open STALE flags: {sum(len(v) for v in rep.stale.values())}")
     for doc_id, edges in sorted(rep.stale.items()):
         print(f"  {doc_id}: {', '.join(edges)}")
+    counts = {s: 0 for s in TODO_STATUSES}
+    for todo in rep.todos.values():
+        counts[todo.status] = counts.get(todo.status, 0) + 1
+    print("TODOs: " + ", ".join(f"{s} {n}" for s, n in counts.items()))
+    today = datetime.date.fromisoformat(_today())
+    print(f"TODO warnings (in flight, not updated for {STALE_TODO_DAYS}+ days):")
+    warned = False
+    for todo in sorted(rep.todos.values(), key=lambda t: t.todo_id):
+        updated = str(todo.meta.get("updated", ""))
+        if todo.status in IN_FLIGHT and ISO_DATE_RE.match(updated):
+            age = (today - datetime.date.fromisoformat(updated)).days
+            if age > STALE_TODO_DAYS:
+                warned = True
+                print(
+                    f"  {todo.todo_id} {todo.status}, last updated {updated} ({age} days ago)"
+                )
+    if not warned:
+        print("  none")
     print(f"Files scanned for secrets: {rep.scanned}; skipped: {len(rep.skipped)}")
     for item in rep.skipped:
         print(f"  skipped {item}")
@@ -1439,6 +1712,7 @@ def cmd_review(
     for doc_id in targets:
         row = ledger["docs"][doc_id]
         row["verified_against"] = dict(rep.edges[doc_id])
+        row["reviewed_fingerprint"] = rep.docs[doc_id].fp
         row["last_review"] = {"date": stamp, "by": by.strip(), "note": note.strip()}
     ledger["updated"] = stamp
     atomic_write(root, LEDGER_PATH, dump_json(ledger))
@@ -1474,6 +1748,56 @@ def cmd_new_adr(root: Path, slug: str, title: str) -> int:
         "## Security impact\n\n_Who can reach what, and which of S1 to S12 this touches._\n\n"
         "## Consequences\n\n_What gets easier, what gets harder (costs included), and what "
         "would make us revisit this._\n"
+    )
+    atomic_write(root, rel, scaffold)
+    print(f"docsync: created {rel}")
+    return _emit(run(write=True, root=root), quiet=True)
+
+
+def cmd_new_todo(root: Path, slug: str, title: str, priority: str, roadmap: str) -> int:
+    if not SLUG_RE.match(slug) or len(slug) > MAX_SLUG:
+        print(
+            "docsync: slug must match ^[a-z0-9]+(-[a-z0-9]+)*$ (max 60)",
+            file=sys.stderr,
+        )
+        return 2
+    for label, value in (("--title", title), ("--roadmap", roadmap)):
+        if not value.strip() or "\n" in value or '"' in value:
+            print(
+                f"docsync: {label} must be one non-empty line without double quotes",
+                file=sys.stderr,
+            )
+            return 2
+    if priority not in PRIORITIES:
+        print(f"docsync: --priority must be one of {PRIORITIES}", file=sys.stderr)
+        return 2
+    rep = Report()
+    files = candidate_files(root, staged=False)
+    ledger = load_ledger(root, rep)
+    present = {m.group(1) for f in files if (m := TODO_FILE_RE.match(f))}
+    numbers = [int(x[2:]) for x in set(ledger["todo_ids"]) | present] or [0]
+    todo_id = f"T-{max(numbers) + 1:03d}"
+    rel = f"docs/todo/{todo_id}-{slug}.md"
+    road = "none" if roadmap.strip() == "none" else f'"{roadmap.strip()}"'
+    scaffold = (
+        "---\n"
+        f"id: {todo_id}\n"
+        f'title: "{title.strip()}"\n'
+        "status: not_started\n"
+        f"priority: {priority}\n"
+        "produces: []\n"
+        "blocked_by: []\n"
+        f"updated: {_today()}\n"
+        f"roadmap: {road}\n"
+        "---\n\n"
+        f"# {todo_id} — {title.strip()}\n\n"
+        "## Goal\n\n_What becomes possible when this is done._\n\n"
+        "## Definition of done\n\n"
+        "- [ ] _A checkable condition._\n"
+        "- [ ] Every path in `produces` exists and none is a `stub` or `draft`.\n"
+        "- [ ] Every doc in `produces` has been re-read and reviewed.\n"
+        "- [ ] `python3 scripts/docsync.py check` passes.\n\n"
+        "## Notes\n"
     )
     atomic_write(root, rel, scaffold)
     print(f"docsync: created {rel}")
@@ -1529,6 +1853,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_adr = sub.add_parser("new-adr", help="scaffold a proposed decision record")
     p_adr.add_argument("slug")
     p_adr.add_argument("--title", required=True)
+    p_todo = sub.add_parser(
+        "new-todo", help="scaffold a TODO with the next permanent id"
+    )
+    p_todo.add_argument("slug")
+    p_todo.add_argument("--title", required=True)
+    p_todo.add_argument("--priority", default="P2")
+    p_todo.add_argument("--roadmap", default="none")
     sub.add_parser("self-test", help="audit this file's own source")
     p_hash = sub.add_parser(
         "allowlist-hash", help="print the allowlist hash for PATH:LINE"
@@ -1559,6 +1890,10 @@ def main(argv: list[str] | None = None) -> int:
             )
         if args.command == "new-adr":
             return cmd_new_adr(root, args.slug, args.title)
+        if args.command == "new-todo":
+            return cmd_new_todo(
+                root, args.slug, args.title, args.priority, args.roadmap
+            )
         if args.command == "allowlist-hash":
             return cmd_allowlist_hash(root, args.target)
     except DocsyncError as exc:
