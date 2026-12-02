@@ -1,7 +1,7 @@
 ---
 id: T-038
 title: "Correct the roadmap's automatic-updates box to match ADR 0004"
-status: not_started
+status: in_progress
 priority: P1
 produces: [docs/plan/roadmap.md]
 blocked_by: []

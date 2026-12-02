@@ -78,14 +78,14 @@
       "verified_against": {}
     },
     "roadmap": {
-      "fingerprint": "da0a11ea9e971e61",
+      "fingerprint": "5a6283af07423b4b",
       "last_review": {
-        "by": "bootstrap",
+        "by": "claude-code",
         "date": "2026-12-02",
-        "note": "registered on creation"
+        "note": "Re-read the whole roadmap after T-038 changed line 118 (M0 Host and users, updates box) to match ADR 0004: by hand, all updates, no automatic reboot, dnf-automatic timers masked, idle-gated follow-up named. No other roadmap line mentions updates. Headings, other boxes and the reconcile date unchanged. roadmap has no depends_on and no governs, so no stale dependencies."
       },
       "path": "docs/plan/roadmap.md",
-      "reviewed_fingerprint": null,
+      "reviewed_fingerprint": "5a6283af07423b4b",
       "verified_against": {}
     },
     "runbook": {
