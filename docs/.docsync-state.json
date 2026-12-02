@@ -9,7 +9,8 @@
     "0007",
     "0008",
     "0009",
-    "0010"
+    "0010",
+    "0011"
   ],
   "adrs": {
     "0001": "77eb3150bf8d72c8",
@@ -19,7 +20,8 @@
     "0005": "e9d6ddadb0697d40",
     "0006": "f310c6f5f6375e11",
     "0007": "612563ee999681f2",
-    "0008": "3b8bc85f4fb1b930"
+    "0008": "3b8bc85f4fb1b930",
+    "0011": "b1e5a9b84b8ef369"
   },
   "docs": {
     "claude-rules": {
@@ -89,16 +91,16 @@
       "verified_against": {}
     },
     "runbook": {
-      "fingerprint": "31c4c06d9989120b",
+      "fingerprint": "c3a6147dc42c613b",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-02",
-        "note": "Re-read step 14 (new) line by line against deploy/system/polkit/50-polaris-jobs.rules (the one new file under deploy/system/**): pattern, user, action, verbs and install path (/etc/polkit-1/rules.d, root:root 0644) match the file; checks A and B use only values the rule and PolkitRuleExecTest cover; every unverified value (versions, etc_t, journal wording, refusal exit code, that systemd passes unit and verb) is marked 'from memory'. Fixed three things found on re-read (step 13 'do not start' now names check B as the one exception; Final check and the dnf-upgrade line now say step 14; check B is run once). Checked the other deploy/system/** files (systemd job unit, nftables, squid, ssh, postgresql, dnf-automatic) are unchanged since the last review, so steps 1 to 13 are unaffected. Updated the 'Not in this step' table: polkit rule is step 14, only the polaris.service restart (T-056) remains."
+        "note": "Re-read the new 'Run the steps with the script' section against deploy/system/** (new bootstrap/setup-host.sh): location, refusals, prompts, print-only blocks, STOP AND CHECK acks and modes all match the script; existing steps unchanged."
       },
       "path": "docs/runbook.md",
-      "reviewed_fingerprint": "31c4c06d9989120b",
+      "reviewed_fingerprint": "c3a6147dc42c613b",
       "verified_against": {
-        "path:deploy/system/**": "f5dd40cc7304be47"
+        "path:deploy/system/**": "5a7c87d0dc7f4110"
       }
     },
     "security": {
@@ -113,7 +115,7 @@
       "verified_against": {}
     },
     "security-controls": {
-      "fingerprint": "d5ee1da62e2f14e8",
+      "fingerprint": "885df2d8f3af6f5f",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-02",
@@ -523,7 +525,8 @@
     "T-378",
     "T-379",
     "T-380",
-    "T-381"
+    "T-381",
+    "T-382"
   ],
   "updated": "2026-12-02",
   "version": 2

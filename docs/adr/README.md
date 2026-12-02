@@ -27,3 +27,4 @@ One file per decision. An accepted record is never edited: to reverse it, write 
 | [0008](0008-adopt-todo-tracking.md) | Adopt Keystone TODO tracking; the roadmap becomes reference only | accepted | 2026-12-02 |
 | [0009](0009-job-unit-choices.md) | Job unit: paths, placeholder, capability set and what is left out | proposed | 2026-12-02 |
 | [0010](0010-polkit-rule-choices.md) | Polkit rule: who, what, which units, and how it falls through | proposed | 2026-12-02 |
+| [0011](0011-host-setup-script.md) | Host setup script, kept identical to the runbook | accepted | 2026-12-02 |

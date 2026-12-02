@@ -189,6 +189,10 @@ class RunbookContentTest(unittest.TestCase):
         for path in sorted((REPO / "deploy" / "system").rglob("*")):
             if path.is_file():
                 rel = path.relative_to(REPO / "deploy" / "system").as_posix()
+                if rel.startswith("bootstrap/"):
+                    # The setup script runs the steps; it is not installed by one.
+                    # tests/unit/test_setup_script_sync.py proves it matches the runbook.
+                    continue
                 self.assertIn(
                     rel,
                     commands,

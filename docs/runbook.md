@@ -89,6 +89,48 @@ commands and compare with the Expected output. If it differs, stop. Do not go on
 next step until it matches. Steps marked STOP AND CHECK can lock you out, so keep a
 second session open.
 
+### Run the steps with the script (optional)
+
+`deploy/system/bootstrap/setup-host.sh` runs the same commands as the steps below, one
+block at a time. It is a convenience, not a replacement: **this runbook stays the
+authority**, and you still read each step first (ADR 0011). The script copies every command
+block and every Verify block of every step, word for word, and a test
+(`tests/unit/test_setup_script_sync.py`) fails if the two differ. So when you change a
+command or a Verify block here, change it in the script in the same PR.
+
+It is already on the host: it is in `deploy/system/`, which you copied above. Run the
+checksum check from "Before you start" by hand first, then run it from the copy on the host
+(never as root; it calls `sudo` itself):
+
+```bash
+"$D/bootstrap/setup-host.sh" --dry-run
+"$D/bootstrap/setup-host.sh"
+```
+
+What it does, and what it refuses:
+
+- It shows each block, then asks: run, skip or quit. It never runs a block you were not shown.
+- After a step's commands it offers the step's Verify block and asks whether the output
+  matches **Expected output**. Answer no and it stops, as this runbook says to.
+- Blocks for your own computer (making keys, copying a public key, and the checks that log
+  in to the host from outside) or that need a key line only you hold are printed and
+  **never run**. You do them, then press Enter (and, for a check, say whether it matched).
+- In a step marked STOP AND CHECK, it makes you type `second-session-ok` before every
+  command block it runs, and at the end of step 3, where you do the work yourself. Before
+  step 1 it makes you type `snapshot-ready`. Read the step first.
+- It stops at the first failing command in a block and asks whether to go on. It does not
+  undo anything. Use the step's Undo.
+- It refuses to run as root, off a RHEL-compatible 9 host, with SELinux not `Enforcing`
+  (it never changes SELinux), outside the copy under `$D/bootstrap/`, or if the files differ
+  from the checksum list.
+- `--dry-run` prints every block and runs nothing, on any machine. `--verify` runs only the
+  Verify blocks (the Final check below; step 1's check only passes on a clean host).
+  `--only N` works on step N only.
+
+Run the dry run before you trust the script, and run it for real first on a host you can
+restore from the step 1 snapshot. Whether a real run works on the host is not proven by
+CI: the privileged steps cannot run there.
+
 ### Step 1 — Take a snapshot of the clean boot disk (Stage P)
 
 **What and why**

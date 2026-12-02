@@ -15,7 +15,7 @@ generated_by: scripts/docsync.py
 
 The work tracker. One file per item under `docs/todo/`; edit the item, never this page. Create items with `python3 scripts/docsync.py new-todo <slug> --title "..." --priority P2`. Ids are permanent: a bad idea becomes `dropped` with a `## Why dropped`, never a deletion. Each item points at a section of the reference plan (`docs/plan/roadmap.md`) or says `none`.
 
-not_started: 365 · in_progress: 0 · blocked: 0 · in_review: 16 · done: 0 · dropped: 0
+not_started: 365 · in_progress: 0 · blocked: 0 · in_review: 17 · done: 0 · dropped: 0
 
 Last update: 2026-12-02
 
@@ -395,6 +395,7 @@ Last update: 2026-12-02
 | [T-363](T-363-m7x-trace.md) | Trace one M7 task and explain it back | not_started | P2 | 2026-12-02 | M7 — Planning, feedback and second project |
 | [T-364](T-364-m7done.md) | Mark M7 done | not_started | P2 | 2026-12-02 | M7 — Planning, feedback and second project |
 | [T-370](T-370-sx-s5.md) | Add S5 to the post-deploy invariant suite | not_started | P2 | 2026-12-02 | Security test matrix |
+| [T-382](T-382-m0-host-setup-script.md) | Host setup script synced with runbook | in_review | P2 | 2026-12-02 | M0 — Hardening |
 | [T-300](T-300-m4c-crosscompile.md) | Offer optional cross-compiled Windows builds on Linux | not_started | P3 | 2026-12-02 | M4 — CI, review, repair / Managed-project CI policy |
 | [T-301](T-301-m4c-windows-only-needed.md) | Use a real Windows runner only for tests that must run there | not_started | P3 | 2026-12-02 | M4 — CI, review, repair / Managed-project CI policy |
 | [T-325](T-325-m5-ext-terms.md) | Read an external review service's retention terms | not_started | P3 | 2026-12-02 | M5 — Shadow mode (2 weeks) |
