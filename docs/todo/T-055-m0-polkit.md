@@ -1,7 +1,7 @@
 ---
 id: T-055
 title: "Write the polkit rule letting polaris start and stop job units only"
-status: in_progress
+status: in_review
 priority: P0
 produces: [deploy/system/polkit/50-polaris-jobs.rules, tests/unit/test_host_config_static.py, tests/unit/test_host_config_parsers.py, docs/runbook.md, docs/security/controls.md, docs/adr/0010-polkit-rule-choices.md, docs/architecture/data-flow.md]
 blocked_by: [T-029]
