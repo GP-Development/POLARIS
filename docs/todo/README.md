@@ -15,9 +15,9 @@ generated_by: scripts/docsync.py
 
 The work tracker. One file per item under `docs/todo/`; edit the item, never this page. Create items with `python3 scripts/docsync.py new-todo <slug> --title "..." --priority P2`. Ids are permanent: a bad idea becomes `dropped` with a `## Why dropped`, never a deletion. Each item points at a section of the reference plan (`docs/plan/roadmap.md`) or says `none`.
 
-not_started: 365 · in_progress: 0 · blocked: 0 · in_review: 17 · done: 0 · dropped: 0
+not_started: 362 · in_progress: 0 · blocked: 0 · in_review: 17 · done: 3 · dropped: 0
 
-Last update: 2026-12-02
+Last update: 2026-12-03
 
 | ID | Title | Status | Priority | Updated | Roadmap |
 | --- | --- | --- | --- | --- | --- |
@@ -30,9 +30,9 @@ Last update: 2026-12-02
 | [T-007](T-007-p-snap.md) | Take the clean-boot snapshot of the host | not_started | P0 | 2026-12-02 | Stage P — Prepare (no code) |
 | [T-008](T-008-p-cg-doc.md) | Write the runbook step that checks cgroup v2 | in_review | P0 | 2026-12-02 | Stage P — Prepare (no code) |
 | [T-009](T-009-p-cg.md) | Confirm the host runs cgroup v2 | not_started | P0 | 2026-12-02 | Stage P — Prepare (no code) |
-| [T-010](T-010-p-app.md) | Register the GitHub App with the exact permission set | not_started | P0 | 2026-12-02 | Stage P — Prepare (no code) |
-| [T-011](T-011-p-app-install.md) | Install the GitHub App on managed repos only | not_started | P0 | 2026-12-02 | Stage P — Prepare (no code) |
-| [T-012](T-012-p-app-key.md) | Put the GitHub App private key in the password manager only | not_started | P0 | 2026-12-02 | Stage P — Prepare (no code) |
+| [T-010](T-010-p-app.md) | Register the GitHub App with the exact permission set | done | P0 | 2026-12-03 | Stage P — Prepare (no code) |
+| [T-011](T-011-p-app-install.md) | Install the GitHub App on managed repos only | done | P0 | 2026-12-03 | Stage P — Prepare (no code) |
+| [T-012](T-012-p-app-key.md) | Put the GitHub App private key in the password manager only | done | P0 | 2026-12-03 | Stage P — Prepare (no code) |
 | [T-013](T-013-p-deploykey.md) | Create a read-only deploy key for the POLARIS repo | not_started | P0 | 2026-12-02 | Stage P — Prepare (no code) |
 | [T-014](T-014-p-tg-bot.md) | Create the Telegram bot | not_started | P0 | 2026-12-02 | Stage P — Prepare (no code) |
 | [T-015](T-015-p-tg-id.md) | Record the owner's numeric Telegram user ID in instance config | not_started | P0 | 2026-12-02 | Stage P — Prepare (no code) |
