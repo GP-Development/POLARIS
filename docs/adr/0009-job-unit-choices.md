@@ -1,6 +1,6 @@
 # 0009 — Job unit: paths, placeholder, capability set and what is left out
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-02
 - Roadmap step: M0, "Egress proxy and job unit", third item (`polaris-job@.service`); build step `m0/05-job-unit`; TODOs T-051, T-052, T-053
 

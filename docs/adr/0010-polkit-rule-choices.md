@@ -1,6 +1,6 @@
 # 0010 — Polkit rule: who, what, which units, and how it falls through
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-02
 - Roadmap step: M0, "Egress proxy and job unit", fourth item (polkit rule); build step `m0/06-polkit`; TODO T-055
 
