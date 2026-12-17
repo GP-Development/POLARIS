@@ -92,9 +92,9 @@ tests/         unit, integration, invariants (fictional fixtures only)
 
 > **Amendment A1, 2026-12-17.** This section is added; nothing above or below it is
 > renamed, renumbered or reordered. Stages still run P, then M0 to M7. Invariants S1 to
-> S12 are unchanged. The design record is ADR 0012 (proposed). Open questions are at the
-> end of this section and are the owner's to decide. Short "A1" notes in the stages below
-> point back here.
+> S12 are unchanged. The design record is ADR 0012 (proposed). The owner's rulings on the
+> open questions (2026-12-16) are at the end of this section and are written into the text
+> above them. Short "A1" notes in the stages below point back here.
 
 ### Why
 
@@ -134,6 +134,7 @@ every other key.
 | Resource budgets | vCPU, RAM, disk, minimum free disk before a launch | 2 vCPU / 12 GB class; 10 GB free-disk guard (M2 step 6) |
 | Egress budget | none, or a monthly data budget with a soft and a hard threshold | none |
 | `verify_execution` | `off`, or `on` with resource limits | `off` |
+| `fencing` | `relay` (epoch registered with an always-on relay) or `none` | `none` |
 
 Rules for how capabilities are used:
 
@@ -191,12 +192,51 @@ is off; it is then handled in the first pass after the gap.
 | Lease heartbeat, 30 s (M2 step 3) | Expire | A lease must lapse when its holder stops; that is what makes it safe. | The instance does not assume it still holds the lease. It re-takes it with a compare-and-set on its own instance ID, and exits if another holder has it. |
 | Quota park reset estimate (M2 step 5) | Expire | The provider's quota window runs on wall time. | If the estimate has passed, check quota and unpark. A host-off gap never counts as a park. |
 | GitHub installation token, 1 h; App JWT (M1 step 3) | Expire | GitHub keeps this clock. | Tokens are in memory only, so a restart drops them. After a save-and-resume, any token held is discarded and a fresh one minted, after the clock check below. |
-| **Approval card, 24 h (M3 step 3)** | **Expire (recommended; open question Q1)** | It is a security expiry (S8). Pausing it would let a token stay valid for days of real time. | An expired card is never silently dropped. If the task still waits for approval, the reconciler sends a **new** card with a **new** token. It never extends the old one. A tap is judged when it is processed, against wall time. |
+| **Approval card, 24 h (M3 step 3)** | **Pause, with a 7-day wall-time cap (ruling Q1)** | Pure expiry punishes a part-time host. Pure pause defeats the expiry, because the approval is bound to a head SHA that goes stale over time. | The 24 h counts awake time. Separately, 7 days of wall time after issue the card expires whatever the awake count (S8). An expired card is never silently dropped or extended: if the task still waits for approval, the reconciler sends a **new** card with a **new** token, bound to the current head SHA. A tap is judged when it is processed. |
+| Merge pending verification (M6; ruling Q4) | Neither: checked on every boot | A merge whose post-merge CI verdict POLARIS has not seen must never be forgotten. | Startup merge verification (below) checks every such merge before any new job or task starts. |
+| Commands that waited while the host was off (M3 step 2; ruling Q7) | Per-class TTL, wall time | Stale intent is not intent. | See "Commands that waited" below. |
 | Nightly backup (M2 step 10) | Catch-up | A missed backup is a real gap in recovery. | Run once, after the first pass. |
 | Nightly PM pass, nightly review and daily digest (M3b) | Catch-up | Skipping silently hides work. | If the last good run is older than its period, run once. Missed runs are merged into one; the digest covers the whole gap and says how long the host was off. |
 | Weekly canary, weekly S7 and S9 checks, monthly kill-switch drill (security test matrix) | Catch-up | A missed security check must be visible, not skipped. | Run once if overdue, before task selection starts again. |
 | Monthly runner flip-back (M4 step 3) | Expire (calendar) | It follows the provider's billing month. | Evaluate the current month's state on the first pass. |
 | Self-deploy timer, every 5 min (M2 step 8) | Unchanged | It is a poll, not a deadline. | It runs only after the first pass has finished and the host is idle. |
+
+**Commands that waited (ruling Q7).** Commands sent while the host was off are read on
+boot, then handled by class:
+
+| Class | Examples | On resume |
+| --- | --- | --- |
+| Kill switches | `/stop`, `/emergency-stop`, `/pause`, `/hold-deploy` | Always applied, first, whatever their age. Stopping is always safe (S10). |
+| Status queries | `/status`, `/why`, `/tasks`, `/quota` | Collapsed: only the latest of each is answered, with current facts. |
+| Ordinary commands | `/propose`, `/prioritize` | Run in order if still within their TTL; otherwise dropped, and the owner is told. |
+| Destructive or state-changing | `/resume`, `/resume-deploy`, `/deploy-continue`, approval taps | Run only within a short window. Older ones need a fresh confirm tap; the owner is asked again. |
+
+The TTL of each class is in the config. The list of which command is in which class is
+fixed in code, so a config change cannot move a command into a laxer class.
+
+**Startup merge verification (ruling Q4; every profile).** A merge whose post-merge CI
+verdict has not been seen is persisted in a `merge_pending_verification` state (an A1
+addition; no existing state changes). On **every** boot, on every profile including the
+reference one, and before any new job or task starts, the reconciler checks **all** of
+them, not only the most recent:
+
+1. Main red because of a pending merge: run the post-merge response of M6 (revert PR,
+   pause the project, notify the owner) before anything builds on the broken base.
+2. Main moved for another reason while the host was off (for example an owner merge):
+   evaluate current main and attribute the result carefully. Never revert blindly. If
+   the cause is unclear, pause the project and ask the owner.
+3. Main green: the merge leaves `merge_pending_verification` and is recorded as verified.
+
+If an emergency stop is in force, step 1 records the evidence and notifies the owner but
+opens no revert PR, because no side effect starts while stopped. The owner decides.
+
+Startup verification is the part that carries the load: power loss, a forced kill or an
+update reboot skip the drain and land here. The drain only shortens the wait.
+
+**Accepted residue (stated honestly).** Between a red merge and the next boot, main may
+be red and nobody is watching. The damage is bounded: no new POLARIS work builds on it,
+the evidence is recorded, and the response runs automatically on return. But the window
+exists, and on a part-time host it can be long.
 
 **Catch-up rules.** Periodic work records its last successful run in the database. On
 the first pass after a gap, each overdue job runs **once**, never once per missed period.
@@ -217,7 +257,12 @@ makes the shutdown side explicit:
    it is cancelled and recorded as FAILED with reason `host-shutdown`. That reason is
    handled like an infrastructure failure: the task goes back to the queue and **no
    repair attempt or job budget is used**. No new state is added.
-4. The reconciler writes a `host_drain` event, releases its lease and exits.
+4. If a merge is in flight, the drain waits for its post-merge CI verdict (ruling Q4).
+   This wait is **bounded** by a drain timeout from the config. On timeout, the merge
+   stays in `merge_pending_verification` and the drain stops cleanly; startup merge
+   verification picks it up on the next boot. An unbounded drain would in the end be
+   force-killed, which is worse than a planned stop.
+5. The reconciler writes a `host_drain` event, releases its lease and exits.
 
 An unplanned stop skips the drain. Restart recovery (M1 step 9) and the side-effect
 re-check cover it, as designed.
@@ -242,8 +287,9 @@ nothing in POLARIS runs: no agent, no orchestrator, and nobody reading Telegram.
   every waiting update **first**. Kill switches are applied before the reconciler
   selects any work or catches up anything. They still call no model (S10).
 - Some things go on without the host: CI on GitHub, already-open PRs, and GitHub's own
-  auto-merge where `merge_mode = "github-auto-merge"`. POLARIS cannot revert a red
-  merge while it is off (open question Q4).
+  auto-merge where `merge_mode = "github-auto-merge"`. Auto-merge stays allowed on every
+  profile (ruling Q4). POLARIS cannot revert a red merge while it is off; startup merge
+  verification handles it on return (see "Accepted residue" above).
 - The owner's out-of-band stops work with the host off: suspend the GitHub App
   installation, or disable auto-merge or close PRs on GitHub directly. The runbook will
   list them when the drain step is built.
@@ -294,17 +340,26 @@ GPU profile gives the guest no usable GPU compute. So a local model would run on
 
 ### Local verify execution (capability-gated)
 
-This extends the collect-and-verify gate (M1 step 6), which runs before publish (S4).
-When `verify_execution` is `on`, POLARIS also runs the managed project's tests, type
-check or build on the verified commit **before** it publishes.
+This extends the publish gate (M1 step 6, collect and verify), which runs before
+publish (S4). When `verify_execution` is `on`, POLARIS also runs the managed project's
+tests, type check or build on the verified commit **before** it publishes.
 
-- **Same discipline as the job unit.** A separate sandbox unit runs it, with no
-  credentials and **no network at all** (stricter than the job, which may reach the
-  proxy). It runs as a sandbox account, never as `polaris`. It works on a fresh checkout
-  that POLARIS makes from its own mirror (`refs/polaris/JOB`), never in the agent's
-  `work/` folder (S3).
-- **Resource limits come from the config**, and the same drop-in rule applies.
-  Resource-constrained profiles keep it `off` or minimal. Larger hosts turn it on.
+**When (ruling Q3).** The **interface** is defined in the M1 publish gate, so the gate
+has the right shape from the start. With verify execution `off`, or before the runner
+exists, the gate records this step as `not_run`, never as passed. The **runner** is built
+at M4, next to the CI adapter, when failure classification needs it.
+
+- **Its own account (ruling Q3).** Local tests run untrusted repository code. So they
+  run as a separate no-login verify account, never as `claude-svc` (the coding agent has
+  a different trust job) and never as `polaris`. The account is created in the step that
+  builds the runner (M4), as a privileged file under `deploy/system/`.
+- **Same discipline as the job unit.** A separate sandbox unit, with no credentials and
+  **no network at all** (stricter than the job, which may reach the proxy). It works on a
+  fresh checkout that POLARIS makes from its own mirror (`refs/polaris/JOB`), never in the
+  agent's `work/` folder (S3).
+- **Limits scale with the host.** CPU, memory, runtime and disk limits come from the
+  config, and the same drop-in rule applies. Resource-constrained profiles keep it `off`
+  or minimal. Larger hosts turn it on.
 - **It is an early filter, not a gate replacement.** The tests were written by the
   agent, so a pass is a signal, not proof. A failure saves a CI run and a repair round
   trip. Required CI checks (M4) and the merge function (M5) are unchanged and stay
@@ -312,15 +367,20 @@ check or build on the verified commit **before** it publishes.
 - Without network, most projects need their dependencies pre-fetched. That ties this to
   the caches below.
 
-### Host-local optimizations (placement is an open question)
+### Host-local optimizations (placement: ruling Q2)
 
-These cut API tokens and egress. Neither is scheduled yet (open question Q2).
+These cut API tokens and egress. Ruling Q2 splits them by when they pay off.
 
-- **Embeddings or code-search index** of each managed repo, built by POLARIS from its
-  mirrors. If the agent ever reads it, it gets a read-only view of its own repo only.
-- **Package, container and toolchain caches.** Filled only by POLARIS, never by the
-  agent, and checked against lockfile hashes. Mounted read-only into the job and verify
-  sandboxes, so a job cannot poison them for the next one.
+- **Package, container and toolchain caches, and the git mirrors: infrastructure, M0 and
+  M1.** They pay off at once. M0 creates the cache folder and its permissions; M1 fills
+  it and mounts it into the sandboxes (the mirrors are already M1 step 3). Caches are
+  filled only by POLARIS, never by the agent, and checked against lockfile hashes. They
+  are mounted read-only into the job and verify sandboxes, so a job cannot poison them
+  for the next one.
+- **Embeddings or code-search index: M3b,** when the PM and Dispatch actually need
+  context retrieval. No index is built before its consumer exists. It is built by POLARIS
+  from its mirrors. If the agent ever reads it, it gets a read-only view of its own repo
+  only.
 
 ### Egress budget
 
@@ -328,13 +388,16 @@ On a metered host, outbound data is budgeted. POLARIS counts what it can see: by
 service in each outbound wrapper, and bytes through the proxy for the agent. The figure
 is an estimate; the host's own metering is the real number.
 
-- Above the **soft** threshold: optional work waits (research, extra proposals,
-  optional catch-up), and the owner is told.
-- Above the **hard** threshold: no new jobs start. The task waits, like a quota park,
-  and uses no repair attempts. The owner is told.
-- Security work is never cut to save bytes: secret scans, verification, advisory
-  lookups and invariant tests still run. Backups may be delayed only with a visible
-  notice, never skipped silently.
+Priority tiers (ruling Q9):
+
+| Tier | What | When the budget runs low |
+| --- | --- | --- |
+| Essential | Commands, approvals, model calls for the active job; security work (secret scans, verification, advisory lookups, invariant tests); the nightly backup | Never cut to save bytes. |
+| Defer | Cache top-ups, index sync, digest attachments, optional research and proposals, optional catch-up | Waits from the first threshold on. |
+| Stop | Starting new jobs | Stops at the second threshold. The task waits, like a quota park, and uses no repair attempts. |
+
+The owner is notified at each threshold (for example 75% and 90% of the budget), so the
+budget never fails silently at 100%.
 - Saving bytes by design: incremental mirror fetches (never a re-clone after a gap or a
   move), compressed backups, and the caches above.
 
@@ -345,7 +408,7 @@ is an estimate; the host's own metering is the real number.
   Limits that live in systemd come from the host profile's drop-ins.
 - **Storage speed.** Nothing may depend on SSD speed. Timeouts are generous and tested
   with a fake clock, not tuned to a disk.
-- **CPU architecture.** A disk image moves only between hosts of the same CPU
+- **CPU architecture (assumed).** A disk image moves only between hosts of the same CPU
   architecture. Moving between architectures is a fresh install plus a restore from
   backup (the M2 restore drill), not a disk move. The hash-checked lockfile then needs
   wheels for each architecture used.
@@ -358,15 +421,39 @@ is an estimate; the host's own metering is the real number.
   rotated, so the old copy's credentials stop working) and re-identified (new machine ID
   and SSH host keys).
   A cheap detection: a Telegram "conflict" reply to long polling means a second poller.
-  POLARIS then stops selecting work and alerts the owner. A stronger guard is open
-  question Q6.
+  POLARIS then stops selecting work and alerts the owner.
+- **Fencing epoch via the relay (ruling Q6).** On a profile with an always-on relay, each
+  host copy holds an epoch registered with the relay. Before every push, the publish
+  gate checks that its epoch is still the current one. A stale copy that boots later
+  finds its epoch superseded and refuses to publish.
+  - A **new epoch is registered only by an owner action**: provisioning, re-keying or
+    promoting a copy. A boot never registers one. Otherwise a stale copy, by booting,
+    would fence out the live one.
+  - **Fail closed.** If the relay cannot be reached or does not confirm the epoch, the
+    publish waits and is retried. It uses no repair attempt and is never skipped.
+  - The relay credential is a file in `/etc/polaris/secrets/`, like every other secret.
+  - A profile with no relay (the reference profile) declares `fencing = "none"` and
+    relies on the cold or re-key rule above, as before.
+  - The cold or re-key rule still applies everywhere. The epoch is in addition to it, and
+    the single-writer lease alone never makes two copies safe.
 
 ### Inbound access per profile
 
 No profile adds an inbound port. No webhooks; Telegram stays long-poll. S9 ("no inbound
-ports beyond SSH") holds on every profile. An outbound-only host has no inbound port at
-all. If a tunnel to a relay is used to reach SSH, it carries SSH only, and the S9 check
-covers what the relay exposes for this host (open question Q5).
+ports beyond SSH") holds on every profile. The reference profile is unchanged: SSH on
+22/tcp, checked as M0 says.
+
+**Outbound-only profiles (ruling Q5).** SSH arrives over an outbound tunnel to an
+always-on relay. Nothing listens on external interfaces. The S9 check has three parts:
+
+1. `sshd` is bound to the tunnel and localhost interfaces only.
+2. An external port scan of the host shows nothing open.
+3. A review of the firewall rules and the tunnel peer configuration.
+
+The check is a script, run after every host-profile change. Parts 1 and 2 are automatic;
+part 3 prints the configuration for the owner to review. The relay is a new trust
+boundary: whoever controls it can reach the host's SSH port, so key-only SSH (M0) still
+carries the protection.
 
 ### Where this lands in the stages
 
@@ -374,13 +461,14 @@ No stage moves. Each item joins the stage that already builds the thing it chang
 
 | Stage | Addition |
 | --- | --- |
-| M0 | Host profile layout under `deploy/system/`; static test that profile drop-ins touch resource settings only. |
-| M1 | `[host]` keys in the config model (step 2); `refs/polaris/JOB` checkout reusable by verify execution (step 6); `host-shutdown` reason in restart recovery (step 9). |
+| M0 | Host profile layout under `deploy/system/`; static test that profile drop-ins touch resource settings only; cache folder and permissions (Q2); the three-part S9 check script for outbound-only profiles (Q5). |
+| M1 | `[host]` keys in the config model (step 2); caches filled and mounted read-only (Q2); verify-execution interface in the publish gate, recording `not_run` while off (step 6, Q3); epoch check in the publish gate on relay profiles (step 7, Q6); `host-shutdown` reason in restart recovery (step 9). |
 | M2 | Awake time and `host_gap` events; per-timer pause or expire in the transition table (step 1); lease re-take after a gap (step 3); drain command and drain path; clock-sync gate; backup catch-up (step 10); measured resources and the free-disk guard from config (step 6). |
-| M3 | Kill switches first after boot; approval card re-issue after expiry (step 3). |
-| M3b | Optional `local` provider interface and declared, logged fallback (step 2); catch-up for nightly work; pause for NEEDS_INPUT and queue-starved timers. |
-| M4 | Advisory reviewer pre-screen class; verify execution behind the capability (after the CI adapter, so CI stays authoritative). |
-| Any (open) | Embeddings index and caches (Q2). |
+| M3 | Kill switches first after boot; per-class command TTLs (Q7); approval card pause with the 7-day cap and re-issue (step 3, Q1). |
+| M3b | Optional `local` provider interface and declared, logged fallback (step 2); catch-up for nightly work; pause for NEEDS_INPUT and queue-starved timers; the embeddings or code-search index (Q2). |
+| M4 | Advisory reviewer pre-screen class; the verify runner, its no-login account and its sandbox unit, next to the CI adapter (Q3). |
+| M5 | Evaluation window in active host-hours and a minimum decision count (Q8). |
+| M6 | `merge_pending_verification`, startup merge verification and the bounded merge drain (Q4); evaluation window as in M5 (Q8). |
 
 ### Test plan additions
 
@@ -405,23 +493,50 @@ No stage moves. Each item joins the stage that already builds the thing it chang
 - **Migration.** The same disk image (in tests: the same database and config) started
   with smaller, then larger, resources. Measured limits win when smaller; nothing
   re-clones; no state is lost.
+- **Approval cap.** A card whose awake-time 24 h is not used up still expires at 7 days
+  of wall time; an expired card is re-issued with a new token and the current head SHA.
+- **Waiting commands.** Each class after a gap: kill switches first at any age, status
+  queries collapsed, ordinary commands dropped past their TTL, state-changing commands
+  asking for a fresh confirm past their window.
+- **Startup merge verification.** Several merges pending at boot, all checked; red main
+  from a pending merge reverted before any job starts; main moved by an owner merge not
+  reverted; an emergency stop in force opens no revert PR. A drain that times out leaves
+  the merge pending and stops cleanly.
+- **Fencing epoch.** A stale epoch refuses to publish; an unreachable relay makes the
+  publish wait (fail closed); a boot does not register a new epoch.
+- **S9 on outbound-only profiles.** The three-part check script, run after every
+  host-profile change.
 - **Split-brain guard (note, not a pass condition).** A test that a Telegram conflict
   reply stops task selection. The rule that a retired copy stays cold or is re-keyed is
   an owner procedure for the runbook. No test can prove it.
 
-### Open questions for the owner
+### Owner rulings on the open questions (2026-12-16)
 
-| # | Question | Recommendation in this amendment |
+The owner ruled on every open question. Each ruling is written into the text above.
+
+| # | Question | Ruling |
 | --- | --- | --- |
-| Q1 | Approval card expiry while the host is off: pause or expire? | Expire on wall time, and re-issue a fresh card on resume. Pausing would lengthen a security token's real lifetime (S8). |
-| Q2 | Which stage gets the embeddings or code-search index, and which the package, container and toolchain caches? | Not decided here. |
-| Q3 | Verify execution: resource limits per profile, which sandbox account runs it (a new dedicated account or an existing one), and which stage builds it? | A new no-login account with no network, so a project's test code never runs as the job's account; placed after the M4 CI adapter. Not decided here. |
-| Q4 | On an intermittent host, should `merge_mode = "github-auto-merge"` be refused, or should a drain disarm pending auto-merges? | Leans to disarming on drain, because GitHub can merge while POLARIS cannot watch for a red `main`. |
-| Q5 | Is a relay tunnel used for SSH at all, and how is the S9 check run for it? | Not decided here. |
-| Q6 | Is a stronger split-brain guard wanted, for example an instance generation number kept off the host and checked at start? | Optional; the Telegram conflict check is the cheap minimum. |
-| Q7 | Commands queued while the host was off (other than kill switches): run them in order, or ask for a confirm tap if they are older than some age? | Not decided here. |
-| Q8 | M5's two weeks and M6's two weeks: wall time, awake time, or a minimum number of PRs? | Not decided here. |
-| Q9 | Egress budget: which optional work waits at the soft threshold, and may the backup be delayed at the hard threshold? | Not decided here. |
+| Q1 | Approval card expiry while the host is off | Pause, with a hard cap: the 24 h counts awake time; 7 days of wall time expires the card regardless; an expired card is re-issued, never silently extended. |
+| Q2 | Placement of the code-search index and the caches | Split: caches and git mirrors are infrastructure at M0 and M1; the embeddings or code-search index is at M3b, when its consumer exists. |
+| Q3 | Local verify execution | A dedicated no-login verify account, no network, no credentials, limits scaled from config. Interface in the M1 publish gate; runner at M4 with the CI adapter. |
+| Q4 | Auto-merge on a part-time host | Allowed. Startup verification of every pending merge on every boot and every profile, plus a bounded drain through the merge check. The unobserved-red-main window is an accepted, documented residue. |
+| Q5 | SSH transport and the S9 check | An outbound tunnel to an always-on relay; nothing listens externally. A three-part S9 check, as a script run after every host-profile change. |
+| Q6 | Guard against two live copies | A fencing epoch registered with the relay and checked by the publish gate, in addition to the cold or re-key rule. |
+| Q7 | Commands that waited | Per-class TTL: status collapses to the latest; ordinary commands run within TTL; destructive or state-changing ones past a short window need re-confirmation. |
+| Q8 | M5 and M6 evaluation windows | Active host-hours and a minimum decision count, whichever completes later. |
+| Q9 | Egress budget running low | Priority tiers (essential, defer, stop new jobs) and notices at thresholds, for example 75% and 90%. |
+
+Details this amendment had to fill in to apply the rulings (for the owner to confirm):
+
+- Q4: with an emergency stop in force, startup verification records and notifies but
+  opens no revert PR.
+- Q6: only an owner action registers a new epoch, never a boot; an unreachable relay
+  makes publishing wait (fail closed); a profile without a relay declares
+  `fencing = "none"`.
+- Q7: kill switches are their own class and are always applied; which command is in
+  which class is fixed in code.
+- Q9: the defer tier starts at the first threshold and new jobs stop at the second; the
+  nightly backup is in the essential tier.
 
 ---
 
@@ -562,7 +677,8 @@ A 30-second level-triggered loop replaces the owner as driver.
 
 > **A1 (2026-12-17):** after any host-off gap, waiting kill switches are applied before
 > any work is selected. An approval card that expired while the host was off is
-> replaced by a new card with a new token, never extended (open question Q1).
+> replaced by a new card with a new token, never extended. The 24 h counts awake time,
+> capped at 7 days of wall time (ruling Q1). Waiting commands follow per-class TTLs (Q7).
 
 **Exit test:** S8 and S10 pass; a full task run from the phone.
 
@@ -618,6 +734,10 @@ A 30-second level-triggered loop replaces the owner as driver.
 
 ## M5 — Shadow mode (2 weeks)
 
+> **A1 (2026-12-16 ruling Q8):** "2 weeks" is measured in active host-hours **and** a
+> minimum number of merge decisions, whichever completes later. On a part-time host,
+> calendar weeks may hold too few of either to count as evidence.
+
 - [ ] Single merge function behind `merge_enabled = false`: re-read the PR; verified head SHA, all checks green on it, no protected path, no manual criterion, no open critical/high finding.
 - [ ] Unit tests for every blocked case assert no merge call.
 - [ ] The PM makes the merge call and the policy engine gates it; both logged in `events`; a weekly report compares the PM's call, the policy result and the owner's action.
@@ -633,6 +753,10 @@ A 30-second level-triggered loop replaces the owner as driver.
 - [ ] Once stable: Tier B CPU benchmarks; `bench` and `pc-bench` criterion types.
 
 **Exit test:** two weeks with zero reverts caused by an auto-merged PR, or the cause fixed.
+
+> **A1 (2026-12-16 rulings Q4 and Q8):** the two weeks are measured as in M5. M6 also builds
+> `merge_pending_verification`, startup merge verification on every boot, and the
+> bounded drain through the merge check ("Host capability model / Interruption tolerance").
 
 ## M7 — Planning, feedback and second project
 

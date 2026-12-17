@@ -36,11 +36,23 @@ specific providers, hypervisors or machines.
 6. **Optional local model provider** behind the existing routing, for classification,
    digest, triage and an advisory reviewer pre-screen only; fallback only when declared
    and always logged. Interface only in v1.
-7. **Verify execution** as a capability-gated, no-network sandbox step before publish;
-   an early filter, never a replacement for CI or the merge function.
+7. **Verify execution** as a capability-gated, no-network sandbox step before publish,
+   under its own no-login account; interface in the M1 publish gate, runner at M4; an
+   early filter, never a replacement for CI or the merge function.
+8. **Approval cards** (owner ruling Q1, 2026-12-16): the 24 h counts awake time, with a
+   7-day wall-time cap; an expired card is re-issued with a new token, never extended.
+9. **Startup merge verification** (Q4): every merge in `merge_pending_verification` is
+   checked on every boot, on every profile, before new work starts; the drain waits for a
+   post-merge verdict, bounded by a timeout.
+10. **Fencing epoch** (Q6) on profiles with a relay: the publish gate refuses a
+    superseded epoch; only an owner action registers a new epoch; fail closed.
+11. **Waiting commands** (Q7) by class with TTLs; **evaluation windows** (Q8) in active
+    host-hours plus a minimum decision count; **egress** (Q9) in priority tiers with
+    notices at thresholds; **caches** at M0/M1 and the **index** at M3b (Q2); **S9** on
+    outbound-only profiles as a three-part scripted check (Q5).
 
-The approval card expiry decision (expire and re-issue, recommended) stays open until
-the owner rules on roadmap open question Q1.
+The owner's rulings on Q1 to Q9 are recorded in the roadmap section "Owner rulings on
+the open questions (2026-12-16)", with the details this record had to fill in.
 
 ## Alternatives considered
 
@@ -50,6 +62,9 @@ the owner rules on roadmap open question Q1.
 | Profile checks (`if profile == ...`) in core code | Scatters host knowledge; every new host touches core logic; hard to test as a matrix. |
 | One clock (wall time) for every timer | A host-off weekend would push every waiting task into NEEDS_HUMAN on boot. |
 | One clock (awake time) for every timer | Security expiries and external deadlines would stretch in real time; a token could stay valid for days (weakens S8). |
+| Approval expiry on wall time only (the first recommendation) | Punishes a part-time host: most cards would expire while it is off. The 7-day cap keeps the security bound. |
+| Refusing auto-merge on part-time hosts | Rejected by the owner (Q4); startup verification covers the risk on every profile. |
+| A boot registers a new fencing epoch | A stale copy booting later would fence out the live one. |
 | Silent fallback between model providers | Hides cost, quality and data-policy changes; M3b already forbids it. |
 | Local model reachable by the job agent | Adds an egress path outside the proxy allowlist (breaks S2). |
 | Replay every missed nightly run on boot | Wastes tokens and egress; one coalesced run covering the gap gives the same information. |
@@ -67,13 +82,21 @@ profile. Points that touch them:
   runs with no credentials and no network.
 - **S3:** verify execution uses a checkout POLARIS makes from its own mirror, never the
   agent's `work/` folder.
-- **S8:** the approval expiry stays on wall time (recommended); a tap is judged when
-  processed; an expired token is never re-opened, even after a backward clock jump.
+- **S8:** the approval pauses while the host is off but has a 7-day wall-time cap, so a
+  token's real lifetime stays bounded; a tap is judged when processed; an expired token
+  is never re-opened, even after a backward clock jump. Stale state-changing commands
+  need a fresh confirm.
 - **S9:** no profile adds an inbound port. An outbound-only host has none. A relay
   tunnel, if used, carries SSH only (open question Q5).
 - **S10:** kill switches still call no model, and are applied first after a gap. While
   the host is off they cannot act; the roadmap says so and lists the owner's
-  out-of-band stops.
+  out-of-band stops. With an emergency stop in force, startup merge verification opens
+  no revert PR.
+- **Accepted residue (Q4):** between a red merge and the next boot, `main` may be red
+  and unobserved. Bounded: no new work builds on it and the response runs on return.
+- **Relay (Q5, Q6):** a new trust boundary. Whoever controls it can reach the host's SSH
+  port (key-only SSH still protects it) and can block publishing (fail closed), but
+  cannot make a stale copy publish without also forging the epoch answer.
 - **New trust boundary:** the host OS that serves a local model is outside POLARIS's
   control. What is sent there is treated as leaving the VM.
 - **Cloned disks:** a clone carries the database, secrets and identity. The lease does

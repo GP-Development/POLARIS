@@ -45,6 +45,13 @@ the orchestrator to GitHub (a short-lived token held in memory), and the owner's
 shell to the host (privileged files are applied by hand, never by an agent; the ops agent
 runs only fixed verbs, S11). The one network path built so far is in the data-flow note.
 
+**Planned, not built (roadmap amendment A1, ADR 0012 proposed).** Two more boundaries
+appear on some host profiles. A host OS that serves a local model sits outside POLARIS's
+control: only the orchestrator calls it, the agent can never reach it (S2), and what is
+sent there counts as leaving the VM. An always-on relay that carries the SSH tunnel and
+holds the fencing epoch can reach the host's SSH port and can block publishing (it fails
+closed), so key-only SSH still carries the protection (S9).
+
 ## Secrets handling
 
 - Secrets live in files under `/etc/polaris/secrets/` on the host. They are never read

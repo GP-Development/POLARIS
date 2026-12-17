@@ -4,6 +4,9 @@
 # Every key is commented out on purpose. The M1 config model rejects unknown keys,
 # so nothing here takes effect by being copied before its code exists.
 #
+# OWNERSHIP: TODO T-069 owns the first real key (`merge_mode`, per managed repo). This
+# sketch exists early (roadmap amendment A1, TODO T-383); it does not do T-069's work.
+#
 # The real file is /etc/polaris/config.toml on the host. It holds instance values;
 # this file holds only fictional, generic examples (invariant S12).
 # Secrets are never written here. They are files in /etc/polaris/secrets/, read at
@@ -36,6 +39,12 @@
 # [host.egress]
 # monthly_budget_gb = 0        # 0 = no budget declared, nothing is held back
 #
+# [host.fencing]
+# mode = "none"                # "none" or "relay"; with "none", the cold-or-re-key rule applies
+#
+# [host.drain]
+# timeout_minutes = 30         # bound on a drain, including the wait for a post-merge CI verdict
+#
 # [host.local_inference]
 # endpoint = "none"            # "none" or a URL the orchestrator alone may call
 #
@@ -58,14 +67,25 @@
 #
 # [host.egress]
 # monthly_budget_gb = <monthly-cap-gb>
-# soft_limit_pct = 80          # above this, optional work waits and the owner is told
-# hard_limit_pct = 95          # above this, no new job starts; security checks still run
+# notify_at_pct = [75, 90]     # the owner is told at each threshold (ruling Q9)
+# defer_from_pct = 75          # cache top-ups, index sync, digest attachments wait
+# stop_new_jobs_from_pct = 90  # no new job starts; essential work and security checks still run
 #
 # [host.local_inference]
 # endpoint = "none"
 #
 # [host.verify_execution]
 # mode = "off"                 # too small to run project tests locally
+#
+# [host.fencing]
+# mode = "relay"               # SSH arrives over an outbound tunnel to an always-on relay
+# relay_url = "https://example-host/epoch"
+# token_file = "/etc/polaris/secrets/relay-token"
+# # The epoch changes only by an owner action (provision, re-key, promote), never on boot.
+# # If the relay cannot confirm the epoch, publishing waits (fail closed).
+#
+# [host.drain]
+# timeout_minutes = <minutes>
 
 # --- Example 3: intermittent, larger, local inference available -------------
 # The same disk image after a move to a larger machine whose own OS serves a model.
@@ -82,8 +102,9 @@
 #
 # [host.egress]
 # monthly_budget_gb = <monthly-cap-gb>
-# soft_limit_pct = 80
-# hard_limit_pct = 95
+# notify_at_pct = [75, 90]
+# defer_from_pct = 75
+# stop_new_jobs_from_pct = 90
 #
 # [host.local_inference]
 # # Served by the host OS, outside the VM. Only the orchestrator calls it. It must never
@@ -98,7 +119,17 @@
 # cpu_quota_pct = <percent>          # systemd CPUQuota for the verify sandbox
 # memory_max_gb = <memory-gb>
 # timeout_minutes = <minutes>
-# # The verify sandbox never has network or credentials, whatever is set here.
+# disk_max_gb = <disk-gb>
+# # Runs as its own no-login verify account. Never network, never credentials,
+# # whatever is set here (ruling Q3).
+#
+# [host.fencing]
+# mode = "relay"
+# relay_url = "https://example-host/epoch"
+# token_file = "/etc/polaris/secrets/relay-token"
+#
+# [host.drain]
+# timeout_minutes = <minutes>
 
 # ---------------------------------------------------------------------------
 # [models.classes.*] — call-class routing (roadmap M3b step 2, extended by A1)
@@ -129,3 +160,18 @@
 # [models.classes.reviewer]
 # provider = "api"             # the review gate; never local, never downgrades (M4)
 # fallback = "none"
+
+# ---------------------------------------------------------------------------
+# [telegram.*] — waiting commands and approval cards (A1 rulings Q1 and Q7)
+# ---------------------------------------------------------------------------
+# Which command belongs to which class is fixed in code, not here. Kill switches
+# (/stop, /emergency-stop, /pause, /hold-deploy) have no TTL: always applied, first.
+#
+# [telegram.command_ttl]
+# status = "collapse"          # only the latest status query of each kind is answered
+# ordinary_minutes = <minutes> # run on resume if younger; otherwise dropped and reported
+# state_changing_minutes = <minutes>  # older ones need a fresh confirm tap
+#
+# [telegram.approval]
+# awake_hours = 24             # counts awake time only (pauses while the host is off)
+# wall_cap_days = 7            # hard wall-time ceiling; then the card is re-issued

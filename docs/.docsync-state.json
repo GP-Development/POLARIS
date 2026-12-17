@@ -83,7 +83,7 @@
       "verified_against": {}
     },
     "roadmap": {
-      "fingerprint": "0635322cb1a3bc18",
+      "fingerprint": "091950d620745e39",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-02",
@@ -107,7 +107,7 @@
       }
     },
     "security": {
-      "fingerprint": "fc8698c1a51f6799",
+      "fingerprint": "b72b2f248579f129",
       "last_review": {
         "by": "bootstrap",
         "date": "2026-12-02",

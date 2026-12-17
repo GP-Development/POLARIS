@@ -25,16 +25,17 @@ The roadmap changes only after the private plan does, and the open questions are
 choices only the owner can make (session-loop, "Keeping the plan in sync").
 
 - Claude Code: writes the amendment, ADR 0012 (proposed) and the config sketch in a PR.
-- Owner: updates the private plan, answers open questions Q1 to Q9, accepts or rejects ADR 0012, and sets "Last reconciled".
+- Owner: updates the private plan, ruled on Q1 to Q9, accepts or rejects ADR 0012, and sets "Last reconciled".
 
 ## Definition of done
 
 - [x] The roadmap has a "Host capability model" section marked as amendment A1 with its date.
 - [x] The per-timer pause or expire table covers every timer the roadmap defines.
 - [x] `config.example.toml` sketches the `[host]` keys with generic, commented values.
-- [x] Open questions for the owner are listed in the roadmap.
+- [x] Open questions for the owner are listed in the roadmap, with the owner's rulings.
 - [x] No heading is renamed or removed, so no TODO's roadmap link breaks.
-- [ ] The owner has answered Q1 and ruled on ADR 0012.
+- [x] The owner has ruled on Q1 to Q9 (2026-12-16), and the rulings are written into the roadmap section.
+- [ ] The owner has confirmed the details filled in to apply the rulings, and ruled on ADR 0012.
 - [ ] Every path in `produces` exists and none is a `stub` or `draft`.
 - [ ] Every doc in `produces` has been re-read and reviewed.
 - [ ] `python3 scripts/docsync.py check` passes.
@@ -42,4 +43,5 @@ choices only the owner can make (session-loop, "Keeping the plan in sync").
 ## Notes
 
 - Design only: no code, no change to `deploy/system/`, no change to S1 to S12.
-- Implementation TODOs per stage are not created yet; they follow the owner's answers.
+- Implementation TODOs per stage are not created yet; they follow ADR 0012's acceptance.
+- 2026-12-16 rulings applied in a follow-up commit; the 'Where this lands' table lists the stage of each.
