@@ -1,0 +1,177 @@
+# config.example.toml — example instance configuration for POLARIS.
+#
+# STATUS: design sketch. No code reads this file yet; the loader is built in M1 step 2.
+# Every key is commented out on purpose. The M1 config model rejects unknown keys,
+# so nothing here takes effect by being copied before its code exists.
+#
+# OWNERSHIP: TODO T-069 owns the first real key (`merge_mode`, per managed repo). This
+# sketch exists early (roadmap amendment A1, TODO T-383); it does not do T-069's work.
+#
+# The real file is /etc/polaris/config.toml on the host. It holds instance values;
+# this file holds only fictional, generic examples (invariant S12).
+# Secrets are never written here. They are files in /etc/polaris/secrets/, read at
+# runtime, never from environment variables and never logged.
+
+# ---------------------------------------------------------------------------
+# [host] — host capability model (roadmap amendment A1, 2026-12-17; ADR 0012)
+# ---------------------------------------------------------------------------
+# The host says what it can do. Core code reads these values as facts; it never
+# checks a provider, hypervisor or machine name. No value here can turn a security
+# check off: S1 to S12 are the same on every profile.
+#
+# Pick ONE [host] block. Three generic examples follow. <angle-bracket> values are
+# placeholders for the instance to fill in; they are not suggestions.
+
+# --- Example 1: the reference profile (always-on cloud VM) ------------------
+# This is the roadmap's default. With these values nothing in the amendment changes
+# behaviour.
+#
+# [host]
+# label = "reference"          # free text for logs and `polaris why`; code never branches on it
+# availability = "always_on"   # "always_on" or "intermittent"
+#
+# [host.resources]
+# vcpus = 2                    # declared; if the host measures fewer, the smaller wins
+# memory_gb = 12
+# disk_gb = <disk-gb>
+# min_free_disk_gb = 10        # launch guard (roadmap M2 step 6)
+#
+# [host.egress]
+# monthly_budget_gb = 0        # 0 = no budget declared, nothing is held back
+#
+# [host.fencing]
+# mode = "none"                # "none" or "relay"; with "none", the cold-or-re-key rule applies
+#
+# [host.drain]
+# timeout_minutes = 30         # bound on a drain, including the wait for a post-merge CI verdict
+#
+# [host.local_inference]
+# endpoint = "none"            # "none" or a URL the orchestrator alone may call
+#
+# [host.verify_execution]
+# mode = "off"                 # "off" or "on"
+
+# --- Example 2: intermittent, small, metered --------------------------------
+# A part-time VM with outbound-only networking and a monthly data budget.
+#
+# [host]
+# label = "intermittent-small"
+# availability = "intermittent"  # enables nothing new by itself: interruption handling
+#                                # runs on every profile. It tunes notices and the digest.
+#
+# [host.resources]
+# vcpus = <vcpus>
+# memory_gb = <memory-gb>
+# disk_gb = <disk-gb>
+# min_free_disk_gb = 10
+#
+# [host.egress]
+# monthly_budget_gb = <monthly-cap-gb>
+# notify_at_pct = [75, 90]     # the owner is told at each threshold (ruling Q9)
+# defer_from_pct = 75          # cache top-ups, index sync, digest attachments wait
+# stop_new_jobs_from_pct = 90  # no new job starts; essential work and security checks still run
+#
+# [host.local_inference]
+# endpoint = "none"
+#
+# [host.verify_execution]
+# mode = "off"                 # too small to run project tests locally
+#
+# [host.fencing]
+# mode = "relay"               # SSH arrives over an outbound tunnel to an always-on relay
+# relay_url = "https://example-host/epoch"
+# token_file = "/etc/polaris/secrets/relay-token"
+# # The epoch changes only by an owner action (provision, re-key, promote), never on boot.
+# # If the relay cannot confirm the epoch, publishing waits (fail closed).
+#
+# [host.drain]
+# timeout_minutes = <minutes>
+
+# --- Example 3: intermittent, larger, local inference available -------------
+# The same disk image after a move to a larger machine whose own OS serves a model.
+#
+# [host]
+# label = "intermittent-large"
+# availability = "intermittent"
+#
+# [host.resources]
+# vcpus = <vcpus>
+# memory_gb = <memory-gb>
+# disk_gb = <disk-gb>
+# min_free_disk_gb = 10
+#
+# [host.egress]
+# monthly_budget_gb = <monthly-cap-gb>
+# notify_at_pct = [75, 90]
+# defer_from_pct = 75
+# stop_new_jobs_from_pct = 90
+#
+# [host.local_inference]
+# # Served by the host OS, outside the VM. Only the orchestrator calls it. It must never
+# # be added to the proxy allowlist or forwarded onto the VM's loopback (S2).
+# endpoint = "http://example-host:8080/v1"
+# token_file = "/etc/polaris/secrets/local-inference-token"  # only if the server uses one
+# timeout_seconds = 30
+# health_check_seconds = 5
+#
+# [host.verify_execution]
+# mode = "on"
+# cpu_quota_pct = <percent>          # systemd CPUQuota for the verify sandbox
+# memory_max_gb = <memory-gb>
+# timeout_minutes = <minutes>
+# disk_max_gb = <disk-gb>
+# # Runs as its own no-login verify account. Never network, never credentials,
+# # whatever is set here (ruling Q3).
+#
+# [host.fencing]
+# mode = "relay"
+# relay_url = "https://example-host/epoch"
+# token_file = "/etc/polaris/secrets/relay-token"
+#
+# [host.drain]
+# timeout_minutes = <minutes>
+
+# ---------------------------------------------------------------------------
+# [models.classes.*] — call-class routing (roadmap M3b step 2, extended by A1)
+# ---------------------------------------------------------------------------
+# provider: "api" or "local". "local" is accepted ONLY for classification, digest,
+#   triage and reviewer_prescreen. The loader refuses "local" for pm, dispatch,
+#   coding_agent and reviewer.
+# fallback: "none" (the default: an error, never a silent switch), "api" or "local".
+#   A declared fallback is logged to `events` every time it is used and counted in the
+#   digest. It may never go to a provider with a weaker data policy than the class needs.
+#
+# [models.classes.classification]
+# provider = "api"
+# fallback = "none"
+#
+# [models.classes.digest]
+# provider = "local"
+# fallback = "api"             # declared on purpose: digest text may leave the host via the API
+#
+# [models.classes.triage]
+# provider = "api"
+# fallback = "none"
+#
+# [models.classes.reviewer_prescreen]
+# provider = "local"           # advisory only: may raise findings, never clears critical/high
+# fallback = "none"
+#
+# [models.classes.reviewer]
+# provider = "api"             # the review gate; never local, never downgrades (M4)
+# fallback = "none"
+
+# ---------------------------------------------------------------------------
+# [telegram.*] — waiting commands and approval cards (A1 rulings Q1 and Q7)
+# ---------------------------------------------------------------------------
+# Which command belongs to which class is fixed in code, not here. Kill switches
+# (/stop, /emergency-stop, /pause, /hold-deploy) have no TTL: always applied, first.
+#
+# [telegram.command_ttl]
+# status = "collapse"          # only the latest status query of each kind is answered
+# ordinary_minutes = <minutes> # run on resume if younger; otherwise dropped and reported
+# state_changing_minutes = <minutes>  # older ones need a fresh confirm tap
+#
+# [telegram.approval]
+# awake_hours = 24             # counts awake time only (pauses while the host is off)
+# wall_cap_days = 7            # hard wall-time ceiling; then the card is re-issued

@@ -34,7 +34,6 @@ CITED_FILES = ("CLAUDE.md", "config.example.toml")
 # cannot quietly become a place to hide missing files.
 PLANNED = {
     "tests/invariants/m0.sh": "M0 exit test; written in a later M0 step (roadmap, M0 exit test)",
-    "config.example.toml": "created with the first config key (CLAUDE.md section 4)",
 }
 CHECKED_DOCS = ("CLAUDE.md", "docs/security/controls.md")
 BACKTICKED = re.compile(r"`([^`\n]+)`")
