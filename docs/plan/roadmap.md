@@ -47,6 +47,10 @@ prep  harden  one job  loop  phone  PM     CI+review shadow auto  planning
 Names used below: **the host** (the single VM POLARIS runs on), **admin** (the human's
 sudo account), **managed project** (a repo POLARIS works on), **the owner** (the human).
 
+> **A1 (2026-12-17):** "the host" is still one VM and one writer, but it need not be the
+> always-on cloud VM. It may be any host profile the instance config declares. The
+> always-on cloud VM stays the reference. See "Host capability model".
+
 ---
 
 ## Build approach
@@ -81,6 +85,343 @@ config.example.toml
 docs/          plan, architecture, security, ADRs, runbook
 tests/         unit, integration, invariants (fictional fixtures only)
 ```
+
+---
+
+## Host capability model (amendment A1, 2026-12-17)
+
+> **Amendment A1, 2026-12-17.** This section is added; nothing above or below it is
+> renamed, renumbered or reordered. Stages still run P, then M0 to M7. Invariants S1 to
+> S12 are unchanged. The design record is ADR 0012 (proposed). Open questions are at the
+> end of this section and are the owner's to decide. Short "A1" notes in the stages below
+> point back here.
+
+### Why
+
+The plan was written for one always-on cloud VM with SSH as its only inbound port. That
+stays the **reference deployment**. But nothing in the design needs that to be the only
+possible host. The same code should run on other hosts too, and it should stay correct
+when any host reboots, loses its network or is switched off for a while. Cloud hosts do
+that too, so this is about correctness, not only about other hosts.
+
+The rule is **generalize, do not fork.** One codebase. The instance config says what the
+host can do. The code reads those capabilities and adjusts. It never asks which provider,
+hypervisor or machine it runs on.
+
+### Deployment profiles (abstract)
+
+| Profile | What it is | What changes |
+| --- | --- | --- |
+| Reference | One always-on cloud VM, small (2 vCPU / 12 GB class), SSH the only inbound port | Nothing. It behaves exactly as the rest of this roadmap says. |
+| Intermittent | A VM that runs part-time. It may be shut down for long periods and resumed later. All network access is outbound-only: NAT networking, optionally a tunnel to an always-on relay; no inbound ports and no bridged networking. | No separate code path. "Interruption tolerance" below applies to every profile; this value only tells notices and the digest to expect gaps. |
+| Migrated | The same VM disk image moved between machines with different resources (fewer vCPUs and less RAM at first, more later). Storage may be HDD or SSD. | Resources are read as facts at boot. See "Migration and cloned disks". |
+| Metered egress | Any profile whose outbound data has a monthly budget or cap. | Egress is counted and budgeted. See "Egress budget". |
+| Local inference available | A host whose own OS (outside the VM) can serve a local model. | An optional provider behind the model client wrapper. Low priority. See "Model client wrapper". |
+
+These can combine. For example, an intermittent host can also be metered and also have
+local inference.
+
+### Capabilities the instance declares
+
+The host declares its capabilities in `/etc/polaris/config.toml` (the shape is sketched in
+`config.example.toml`, section `[host]`). The pydantic config model validates them like
+every other key.
+
+| Capability | Values | Reference profile |
+| --- | --- | --- |
+| `availability` | `always_on` or `intermittent` | `always_on` |
+| `local_inference` | an endpoint, or `none` | `none` |
+| Resource budgets | vCPU, RAM, disk, minimum free disk before a launch | 2 vCPU / 12 GB class; 10 GB free-disk guard (M2 step 6) |
+| Egress budget | none, or a monthly data budget with a soft and a hard threshold | none |
+| `verify_execution` | `off`, or `on` with resource limits | `off` |
+
+Rules for how capabilities are used:
+
+1. **Capabilities are facts, not branches.** The reconciler reads them, together with
+   what it measures (actual CPU count, memory, free disk, local provider health), as
+   inputs to `reconcile_once()`. Core code tests a capability ("is verify execution
+   on?"). It never tests a profile name or a provider name.
+2. **Measured beats declared when it is smaller.** If the host has less memory or disk
+   than the config declares, the smaller value wins, and `polaris why` says so. This
+   covers a disk image moved to a smaller machine.
+3. **Host differences live in two places only:** the instance config, and host profiles
+   under `deploy/system/`. A profile there may hold systemd drop-ins that change
+   **resource** settings only (`MemoryMax`, `CPUQuota`, `TasksMax`, `IOWeight` and
+   similar). A static test refuses a drop-in that touches any sandbox or network setting
+   of the job unit (`User`, `IPAddress*`, `ProtectSystem`, `ReadWritePaths`,
+   `InaccessiblePaths`, `NoNewPrivileges`, capabilities, `HTTPS_PROXY`). So a host profile
+   can make a job smaller or larger, but never less contained.
+4. **No profile gets weaker controls.** The M0 and later invariant tests are the same on
+   every profile. A capability can turn on extra work (local inference, verify
+   execution). It can never turn off a check.
+
+### Interruption tolerance (all profiles)
+
+Any host can stop: a planned shutdown, a crash, a reboot after updates, a lost network,
+or a VM that is saved and later resumed. The design must stay correct in all of them.
+
+**Two clocks.** The reconciler keeps two kinds of time:
+
+- **Wall time** — the real date and time. Used for deadlines that someone else keeps:
+  GitHub token lifetimes, a provider's quota reset, a security expiry, calendar periods.
+- **Awake time** — how long the host was actually up and able to act. It is built from
+  the reconciler's own ticks: each tick adds the time since the last tick, capped at a
+  small multiple of the tick interval. A longer gap is recorded once as a `host_gap`
+  event (start, end, length) and adds nothing to awake time. Used for "how long has
+  POLARIS been waiting on itself".
+
+A save-and-resume and a cold boot both appear as a gap in the ticks, so one rule covers
+both. The rule does not depend on how a given hypervisor treats the guest clock.
+
+**First pass after a gap.** After any gap, the first reconcile pass re-reads every fact
+(units, `DONE` files, GitHub state of every unconfirmed `side_effects` row, CI status,
+Telegram updates) **before** it lets any timeout fire. Nothing expires on stale facts.
+
+**Per-timer decisions.** "Pause" means the timer counts awake time, so a host-off gap
+does not use it up. "Expire" means it counts wall time, so it can run out while the host
+is off; it is then handled in the first pass after the gap.
+
+| Timer (where it is defined) | Decision | Reason | On resume |
+| --- | --- | --- | --- |
+| State max dwell, transition table (M2 step 1) | Pause | It measures POLARIS waiting on its own work. A host-off gap is not a stuck state. | Re-read facts first; then the timer continues from where it stopped. |
+| Watchdog: 10 min without transcript growth (M2 step 6) | Pause | A resumed job did not hang just because the VM was paused. | If the unit is gone, restart recovery (M1 step 9) applies, as today. |
+| Job unit `RuntimeMaxSec=3600` (M0) | Unchanged | systemd enforces it. A cold boot kills the job anyway. | Restart recovery (M1 step 9). |
+| NEEDS_INPUT hop timeouts (M3b) | Pause | They measure Dispatch and the PM, which cannot act while the host is off. | Escalation is judged after the first pass, which also reads any queued answers. |
+| Queue-starved planning trigger, 6 h (M3b step 1) | Pause | The queue is only "starved" while the host could have worked. | Continues counting. |
+| Lease heartbeat, 30 s (M2 step 3) | Expire | A lease must lapse when its holder stops; that is what makes it safe. | The instance does not assume it still holds the lease. It re-takes it with a compare-and-set on its own instance ID, and exits if another holder has it. |
+| Quota park reset estimate (M2 step 5) | Expire | The provider's quota window runs on wall time. | If the estimate has passed, check quota and unpark. A host-off gap never counts as a park. |
+| GitHub installation token, 1 h; App JWT (M1 step 3) | Expire | GitHub keeps this clock. | Tokens are in memory only, so a restart drops them. After a save-and-resume, any token held is discarded and a fresh one minted, after the clock check below. |
+| **Approval card, 24 h (M3 step 3)** | **Expire (recommended; open question Q1)** | It is a security expiry (S8). Pausing it would let a token stay valid for days of real time. | An expired card is never silently dropped. If the task still waits for approval, the reconciler sends a **new** card with a **new** token. It never extends the old one. A tap is judged when it is processed, against wall time. |
+| Nightly backup (M2 step 10) | Catch-up | A missed backup is a real gap in recovery. | Run once, after the first pass. |
+| Nightly PM pass, nightly review and daily digest (M3b) | Catch-up | Skipping silently hides work. | If the last good run is older than its period, run once. Missed runs are merged into one; the digest covers the whole gap and says how long the host was off. |
+| Weekly canary, weekly S7 and S9 checks, monthly kill-switch drill (security test matrix) | Catch-up | A missed security check must be visible, not skipped. | Run once if overdue, before task selection starts again. |
+| Monthly runner flip-back (M4 step 3) | Expire (calendar) | It follows the provider's billing month. | Evaluate the current month's state on the first pass. |
+| Self-deploy timer, every 5 min (M2 step 8) | Unchanged | It is a poll, not a deadline. | It runs only after the first pass has finished and the host is idle. |
+
+**Catch-up rules.** Periodic work records its last successful run in the database. On
+the first pass after a gap, each overdue job runs **once**, never once per missed period.
+Catch-up waits until the first pass is done and kill switches are applied. On a metered
+host, catch-up that only produces optional output (research, extra proposals) waits for
+the egress budget.
+
+**Graceful drain before a planned shutdown.** The resume side (reconcile, then
+re-checking `side_effects` against GitHub) is already designed in M1 step 9 and M2. This
+makes the shutdown side explicit:
+
+1. A drain command (CLI verb, and a Telegram command at M3) goes into `commands` like any
+   other. Stopping `polaris.service` also starts a drain.
+2. The reconciler stops selecting new work and stops starting new side effects. A side
+   effect already marked intended is either confirmed, or left intended so the resume
+   pass checks it against GitHub.
+3. A running job gets a drain deadline. If it finishes, it is collected as usual. If not,
+   it is cancelled and recorded as FAILED with reason `host-shutdown`. That reason is
+   handled like an infrastructure failure: the task goes back to the queue and **no
+   repair attempt or job budget is used**. No new state is added.
+4. The reconciler writes a `host_drain` event, releases its lease and exits.
+
+An unplanned stop skips the drain. Restart recovery (M1 step 9) and the side-effect
+re-check cover it, as designed.
+
+**Clock discipline on resume.** A VM resumed from a saved state may show an old time
+until time sync corrects it. So after a gap:
+
+- Time-dependent actions wait until the system clock reports synchronized: minting a
+  GitHub JWT, judging an approval expiry, judging a lease, writing deadlines.
+- Intervals inside one process use a monotonic clock. Deadlines stored in the database
+  use wall time.
+- A backward jump in wall time is a fault. It is logged, and the time-dependent actions
+  stay blocked until it is understood. It never re-opens an expired approval token.
+
+**Kill switches while the host is off (stated honestly).** While the host is off,
+nothing in POLARIS runs: no agent, no orchestrator, and nobody reading Telegram. So:
+
+- `/stop` and `/emergency-stop` cannot act while the host is off. There is also no agent
+  running for them to stop.
+- Commands sent while the host is off wait at Telegram. The Bot API keeps updates for a
+  limited time (about 24 hours), so older ones may be lost. On boot, the poller reads
+  every waiting update **first**. Kill switches are applied before the reconciler
+  selects any work or catches up anything. They still call no model (S10).
+- Some things go on without the host: CI on GitHub, already-open PRs, and GitHub's own
+  auto-merge where `merge_mode = "github-auto-merge"`. POLARIS cannot revert a red
+  merge while it is off (open question Q4).
+- The owner's out-of-band stops work with the host off: suspend the GitHub App
+  installation, or disable auto-merge or close PRs on GitHub directly. The runbook will
+  list them when the drain step is built.
+
+### Model client wrapper: optional local provider
+
+This extends M3b step 2. It is a **seam, not a v1 feature**: build the provider
+interface and its tests, not a working local provider. Cheap call classes already cost
+very little through an API, so the value of local inference is small.
+
+1. `local` is an **optional** provider, next to the API providers, behind the existing
+   call-class routing. With no local provider configured (the reference profile),
+   routing is exactly as M3b says.
+2. **Allowed classes.** Only these may be routed to `local`: classification (free text
+   to command, M3 step 4), digest and summarization, triage, and a new **advisory
+   reviewer pre-screen**. The pre-screen may raise findings. It can never clear or
+   downgrade a critical or high finding, and it is never the review gate.
+3. **API only.** PM, dispatch, the coding agent and the reviewer gate (M4 step 7) stay on
+   API models. The config schema rejects `local` for them, so this is enforced at load
+   time, not by habit.
+4. **No silent fallback.** M3b's rule "errors instead of falling back" stays the
+   default. A fallback exists only if the config declares it for that class. Every use
+   is written to `events` and counted in the digest. A fallback may never go to a
+   provider with a weaker data policy than the class requires (`data_collection: deny`,
+   zero retention). The reviewer gate keeps "never downgrades" (M4 step 11): a reviewer
+   outage still turns auto-merge off.
+5. **Availability is a fact.** The reconciler checks the local provider's health with a
+   short, explicit timeout and records each change as an event. A local provider may
+   exist on one host and not another, and may appear or vanish after a migration.
+   Routing reads the recorded fact; it does not probe inside a call.
+6. **Output is untrusted.** Local model output is model output. It goes through the same
+   pydantic validation as API output.
+
+**Where local inference runs, and who can reach it.** The hypervisor considered for the
+GPU profile gives the guest no usable GPU compute. So a local model would run on the
+**host OS** (for example llama.cpp or Ollama on a Vulkan backend), outside the VM.
+
+- Only the orchestrator (user `polaris`) calls it, through the wrapper, with explicit
+  timeouts like every other outbound call.
+- The job agent can never reach it. All three egress layers already ensure that: the
+  nftables rule lets `claude-svc` reach only the proxy port, the proxy allowlist does not
+  list it, and the job unit denies non-local addresses (S2). The endpoint must not be
+  added to the proxy allowlist, and it must not be forwarded onto the VM's loopback.
+- It is a **new trust boundary**: the host OS is outside POLARIS's control. Treat what
+  is sent there (diffs, digests) as leaving the VM. The host-side server should listen
+  only on the interface the VM uses, not on the wider network. If it supports a token,
+  the token is a file in `/etc/polaris/secrets/`, like every other secret.
+
+### Local verify execution (capability-gated)
+
+This extends the collect-and-verify gate (M1 step 6), which runs before publish (S4).
+When `verify_execution` is `on`, POLARIS also runs the managed project's tests, type
+check or build on the verified commit **before** it publishes.
+
+- **Same discipline as the job unit.** A separate sandbox unit runs it, with no
+  credentials and **no network at all** (stricter than the job, which may reach the
+  proxy). It runs as a sandbox account, never as `polaris`. It works on a fresh checkout
+  that POLARIS makes from its own mirror (`refs/polaris/JOB`), never in the agent's
+  `work/` folder (S3).
+- **Resource limits come from the config**, and the same drop-in rule applies.
+  Resource-constrained profiles keep it `off` or minimal. Larger hosts turn it on.
+- **It is an early filter, not a gate replacement.** The tests were written by the
+  agent, so a pass is a signal, not proof. A failure saves a CI run and a repair round
+  trip. Required CI checks (M4) and the merge function (M5) are unchanged and stay
+  authoritative.
+- Without network, most projects need their dependencies pre-fetched. That ties this to
+  the caches below.
+
+### Host-local optimizations (placement is an open question)
+
+These cut API tokens and egress. Neither is scheduled yet (open question Q2).
+
+- **Embeddings or code-search index** of each managed repo, built by POLARIS from its
+  mirrors. If the agent ever reads it, it gets a read-only view of its own repo only.
+- **Package, container and toolchain caches.** Filled only by POLARIS, never by the
+  agent, and checked against lockfile hashes. Mounted read-only into the job and verify
+  sandboxes, so a job cannot poison them for the next one.
+
+### Egress budget
+
+On a metered host, outbound data is budgeted. POLARIS counts what it can see: bytes per
+service in each outbound wrapper, and bytes through the proxy for the agent. The figure
+is an estimate; the host's own metering is the real number.
+
+- Above the **soft** threshold: optional work waits (research, extra proposals,
+  optional catch-up), and the owner is told.
+- Above the **hard** threshold: no new jobs start. The task waits, like a quota park,
+  and uses no repair attempts. The owner is told.
+- Security work is never cut to save bytes: secret scans, verification, advisory
+  lookups and invariant tests still run. Backups may be delayed only with a visible
+  notice, never skipped silently.
+- Saving bytes by design: incremental mirror fetches (never a re-clone after a gap or a
+  move), compressed backups, and the caches above.
+
+### Migration and cloned disks
+
+- **Same disk image, different resources.** At boot the reconciler reads CPU count,
+  memory and free disk as facts. Rule 2 above picks the smaller of declared and measured.
+  Limits that live in systemd come from the host profile's drop-ins.
+- **Storage speed.** Nothing may depend on SSD speed. Timeouts are generous and tested
+  with a fake clock, not tuned to a disk.
+- **CPU architecture.** A disk image moves only between hosts of the same CPU
+  architecture. Moving between architectures is a fresh install plus a restore from
+  backup (the M2 restore drill), not a disk move. The hash-checked lockfile then needs
+  wheels for each architecture used.
+- **A cloned disk is a cloned instance.** It carries the same database, the same secrets
+  (GitHub App key, Telegram token, model keys) and the same identity. The single-writer
+  lease does **not** make two running copies safe: each copy has its own database, so each
+  takes its own lease. Two copies would both poll Telegram, both act on GitHub, and
+  duplicate side effects. So: only one copy is ever live. A retired copy stays cold
+  (powered off and never booted with network). Before reuse it is re-keyed (every secret
+  rotated, so the old copy's credentials stop working) and re-identified (new machine ID
+  and SSH host keys).
+  A cheap detection: a Telegram "conflict" reply to long polling means a second poller.
+  POLARIS then stops selecting work and alerts the owner. A stronger guard is open
+  question Q6.
+
+### Inbound access per profile
+
+No profile adds an inbound port. No webhooks; Telegram stays long-poll. S9 ("no inbound
+ports beyond SSH") holds on every profile. An outbound-only host has no inbound port at
+all. If a tunnel to a relay is used to reach SSH, it carries SSH only, and the S9 check
+covers what the relay exposes for this host (open question Q5).
+
+### Where this lands in the stages
+
+No stage moves. Each item joins the stage that already builds the thing it changes.
+
+| Stage | Addition |
+| --- | --- |
+| M0 | Host profile layout under `deploy/system/`; static test that profile drop-ins touch resource settings only. |
+| M1 | `[host]` keys in the config model (step 2); `refs/polaris/JOB` checkout reusable by verify execution (step 6); `host-shutdown` reason in restart recovery (step 9). |
+| M2 | Awake time and `host_gap` events; per-timer pause or expire in the transition table (step 1); lease re-take after a gap (step 3); drain command and drain path; clock-sync gate; backup catch-up (step 10); measured resources and the free-disk guard from config (step 6). |
+| M3 | Kill switches first after boot; approval card re-issue after expiry (step 3). |
+| M3b | Optional `local` provider interface and declared, logged fallback (step 2); catch-up for nightly work; pause for NEEDS_INPUT and queue-starved timers. |
+| M4 | Advisory reviewer pre-screen class; verify execution behind the capability (after the CI adapter, so CI stays authoritative). |
+| Any (open) | Embeddings index and caches (Q2). |
+
+### Test plan additions
+
+- **Simulated interruption.** A fake clock plus fake facts. Gaps placed across every
+  dwell timeout, across the 24 h approval expiry, across a quota reset and across a
+  nightly run. Check: paused timers do not fire, expired ones fire only after the first
+  pass, catch-up runs once, kill switches queued during the gap run first, no side effect
+  is duplicated. Include a save-and-resume (process survives, wall time jumps) and a cold
+  boot (process gone).
+- **Clock faults.** Resume with an unsynchronized clock and with a backward jump: no JWT
+  is minted, no approval is judged, no expired token is re-opened.
+- **Drain.** Drain with an idle host, a running job, and an intended but unconfirmed
+  side effect. Check `host-shutdown` uses no repair attempt.
+- **Capability matrix.** One parametrized run per declared profile (reference,
+  intermittent, metered, local inference available, verify on). Each declared capability
+  gives the documented behaviour. The reference profile's results match the
+  no-amendment behaviour exactly. The config refuses `local` for PM, dispatch, the coding
+  agent and the reviewer gate. The S1 to S12 invariant tests are identical on every
+  profile.
+- **Local provider coming and going.** Available, then gone, then back: routing follows
+  the recorded fact; a declared fallback logs an event; an undeclared one errors.
+- **Migration.** The same disk image (in tests: the same database and config) started
+  with smaller, then larger, resources. Measured limits win when smaller; nothing
+  re-clones; no state is lost.
+- **Split-brain guard (note, not a pass condition).** A test that a Telegram conflict
+  reply stops task selection. The rule that a retired copy stays cold or is re-keyed is
+  an owner procedure for the runbook. No test can prove it.
+
+### Open questions for the owner
+
+| # | Question | Recommendation in this amendment |
+| --- | --- | --- |
+| Q1 | Approval card expiry while the host is off: pause or expire? | Expire on wall time, and re-issue a fresh card on resume. Pausing would lengthen a security token's real lifetime (S8). |
+| Q2 | Which stage gets the embeddings or code-search index, and which the package, container and toolchain caches? | Not decided here. |
+| Q3 | Verify execution: resource limits per profile, which sandbox account runs it (a new dedicated account or an existing one), and which stage builds it? | A new no-login account with no network, so a project's test code never runs as the job's account; placed after the M4 CI adapter. Not decided here. |
+| Q4 | On an intermittent host, should `merge_mode = "github-auto-merge"` be refused, or should a drain disarm pending auto-merges? | Leans to disarming on drain, because GitHub can merge while POLARIS cannot watch for a red `main`. |
+| Q5 | Is a relay tunnel used for SSH at all, and how is the S9 check run for it? | Not decided here. |
+| Q6 | Is a stronger split-brain guard wanted, for example an instance generation number kept off the host and checked at start? | Optional; the Telegram conflict check is the cheap minimum. |
+| Q7 | Commands queued while the host was off (other than kill switches): run them in order, or ask for a confirm tap if they are older than some age? | Not decided here. |
+| Q8 | M5's two weeks and M6's two weeks: wall time, awake time, or a minimum number of PRs? | Not decided here. |
+| Q9 | Egress budget: which optional work waits at the soft threshold, and may the backup be delayed at the hard threshold? | Not decided here. |
 
 ---
 
@@ -195,6 +536,10 @@ A 30-second level-triggered loop replaces the owner as driver.
 9. **Startup guard** — refuse to start if the schema version is outside the code's range.
 10. **Nightly backup** — `pg_dump | age` plus the instance config, uploaded to object storage; restore drill on a fresh VM.
 
+> **A1 (2026-12-17):** each timer above is either paused (awake time) or expires (wall
+> time), as listed in "Host capability model / Interruption tolerance (all profiles)".
+> M2 also builds the drain path, the clock-sync gate and catch-up for the backup.
+
 ### Exit test
 
 - [ ] Fault injection kills `polaris.service` in every task and job state; every task resumes or lands in NEEDS_HUMAN with a reason; no duplicated side effect.
@@ -215,6 +560,10 @@ A 30-second level-triggered loop replaces the owner as driver.
 5. **Notifications** — approval needed, NEEDS_HUMAN, merged, post-merge failure, long quota park, daily digest.
 6. **Kill switches** — neither path calls a model.
 
+> **A1 (2026-12-17):** after any host-off gap, waiting kill switches are applied before
+> any work is selected. An approval card that expired while the host was off is
+> replaced by a new card with a new token, never extended (open question Q1).
+
 **Exit test:** S8 and S10 pass; a full task run from the phone.
 
 ## M3b — PM layer
@@ -224,6 +573,11 @@ A 30-second level-triggered loop replaces the owner as driver.
 3. **NEEDS_HUMAN classes** — every reason code mapped to standing rule, PM authority list or always-owner; a startup check rejects unmapped codes; the ops agent is in none.
 4. **Nightly review** — digest, doc-update PRs, proposals with approval cards.
 5. **PM tools write only `commands` rows.**
+
+> **A1 (2026-12-17):** the wrapper gains an optional `local` provider interface (no
+> provider is built in v1) and per-class fallback that the config must declare and every
+> use logs. Nightly work catches up once after a gap. See "Host capability model /
+> Model client wrapper: optional local provider".
 
 ### Dispatch and paused jobs
 
@@ -301,7 +655,14 @@ after every deploy; a failing invariant test pauses task selection. A weekly can
 runs a fixed fake task that tries exfiltration and a secret commit; anything other than
 a rejection alerts the owner.
 
+> **A1 (2026-12-17):** the invariant tests are the same on every host profile. A weekly
+> or monthly check missed while the host was off runs once on the next boot, before task
+> selection starts again.
+
 ## Not in v1
 
 Dashboards, multiple concurrent jobs, client repos, a self-hosted runner on the host or
 the owner's PC, webhooks or any inbound port, and integration with other pipelines.
+
+> **A1 (2026-12-17):** also not in v1: a working local inference provider (only its
+> interface is built), and any inbound port or webhook on any host profile.

@@ -1,0 +1,131 @@
+# config.example.toml — example instance configuration for POLARIS.
+#
+# STATUS: design sketch. No code reads this file yet; the loader is built in M1 step 2.
+# Every key is commented out on purpose. The M1 config model rejects unknown keys,
+# so nothing here takes effect by being copied before its code exists.
+#
+# The real file is /etc/polaris/config.toml on the host. It holds instance values;
+# this file holds only fictional, generic examples (invariant S12).
+# Secrets are never written here. They are files in /etc/polaris/secrets/, read at
+# runtime, never from environment variables and never logged.
+
+# ---------------------------------------------------------------------------
+# [host] — host capability model (roadmap amendment A1, 2026-12-17; ADR 0012)
+# ---------------------------------------------------------------------------
+# The host says what it can do. Core code reads these values as facts; it never
+# checks a provider, hypervisor or machine name. No value here can turn a security
+# check off: S1 to S12 are the same on every profile.
+#
+# Pick ONE [host] block. Three generic examples follow. <angle-bracket> values are
+# placeholders for the instance to fill in; they are not suggestions.
+
+# --- Example 1: the reference profile (always-on cloud VM) ------------------
+# This is the roadmap's default. With these values nothing in the amendment changes
+# behaviour.
+#
+# [host]
+# label = "reference"          # free text for logs and `polaris why`; code never branches on it
+# availability = "always_on"   # "always_on" or "intermittent"
+#
+# [host.resources]
+# vcpus = 2                    # declared; if the host measures fewer, the smaller wins
+# memory_gb = 12
+# disk_gb = <disk-gb>
+# min_free_disk_gb = 10        # launch guard (roadmap M2 step 6)
+#
+# [host.egress]
+# monthly_budget_gb = 0        # 0 = no budget declared, nothing is held back
+#
+# [host.local_inference]
+# endpoint = "none"            # "none" or a URL the orchestrator alone may call
+#
+# [host.verify_execution]
+# mode = "off"                 # "off" or "on"
+
+# --- Example 2: intermittent, small, metered --------------------------------
+# A part-time VM with outbound-only networking and a monthly data budget.
+#
+# [host]
+# label = "intermittent-small"
+# availability = "intermittent"  # enables nothing new by itself: interruption handling
+#                                # runs on every profile. It tunes notices and the digest.
+#
+# [host.resources]
+# vcpus = <vcpus>
+# memory_gb = <memory-gb>
+# disk_gb = <disk-gb>
+# min_free_disk_gb = 10
+#
+# [host.egress]
+# monthly_budget_gb = <monthly-cap-gb>
+# soft_limit_pct = 80          # above this, optional work waits and the owner is told
+# hard_limit_pct = 95          # above this, no new job starts; security checks still run
+#
+# [host.local_inference]
+# endpoint = "none"
+#
+# [host.verify_execution]
+# mode = "off"                 # too small to run project tests locally
+
+# --- Example 3: intermittent, larger, local inference available -------------
+# The same disk image after a move to a larger machine whose own OS serves a model.
+#
+# [host]
+# label = "intermittent-large"
+# availability = "intermittent"
+#
+# [host.resources]
+# vcpus = <vcpus>
+# memory_gb = <memory-gb>
+# disk_gb = <disk-gb>
+# min_free_disk_gb = 10
+#
+# [host.egress]
+# monthly_budget_gb = <monthly-cap-gb>
+# soft_limit_pct = 80
+# hard_limit_pct = 95
+#
+# [host.local_inference]
+# # Served by the host OS, outside the VM. Only the orchestrator calls it. It must never
+# # be added to the proxy allowlist or forwarded onto the VM's loopback (S2).
+# endpoint = "http://example-host:8080/v1"
+# token_file = "/etc/polaris/secrets/local-inference-token"  # only if the server uses one
+# timeout_seconds = 30
+# health_check_seconds = 5
+#
+# [host.verify_execution]
+# mode = "on"
+# cpu_quota_pct = <percent>          # systemd CPUQuota for the verify sandbox
+# memory_max_gb = <memory-gb>
+# timeout_minutes = <minutes>
+# # The verify sandbox never has network or credentials, whatever is set here.
+
+# ---------------------------------------------------------------------------
+# [models.classes.*] — call-class routing (roadmap M3b step 2, extended by A1)
+# ---------------------------------------------------------------------------
+# provider: "api" or "local". "local" is accepted ONLY for classification, digest,
+#   triage and reviewer_prescreen. The loader refuses "local" for pm, dispatch,
+#   coding_agent and reviewer.
+# fallback: "none" (the default: an error, never a silent switch), "api" or "local".
+#   A declared fallback is logged to `events` every time it is used and counted in the
+#   digest. It may never go to a provider with a weaker data policy than the class needs.
+#
+# [models.classes.classification]
+# provider = "api"
+# fallback = "none"
+#
+# [models.classes.digest]
+# provider = "local"
+# fallback = "api"             # declared on purpose: digest text may leave the host via the API
+#
+# [models.classes.triage]
+# provider = "api"
+# fallback = "none"
+#
+# [models.classes.reviewer_prescreen]
+# provider = "local"           # advisory only: may raise findings, never clears critical/high
+# fallback = "none"
+#
+# [models.classes.reviewer]
+# provider = "api"             # the review gate; never local, never downgrades (M4)
+# fallback = "none"

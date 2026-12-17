@@ -5,7 +5,7 @@ status: not_started
 priority: P0
 produces: [config.example.toml, tests/unit/test_repo_hygiene.py]
 blocked_by: [T-029]
-updated: 2026-12-02
+updated: 2026-12-17
 roadmap: "M0 — Hardening / GitHub and repo controls (in each managed repo)"
 ---
 
@@ -33,3 +33,4 @@ A config key with a comment in a PR (CLAUDE.md section 4); the pydantic validati
 ## Notes
 
 - Roadmap line covered: `merge_mode` recorded per repo in instance config
+- 2026-12-17: `config.example.toml` now exists as a commented design sketch (roadmap amendment A1, T-383), and it is no longer in PLANNED. This TODO still adds the first real key, `merge_mode`.
