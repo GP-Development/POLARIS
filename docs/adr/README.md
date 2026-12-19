@@ -28,4 +28,5 @@ One file per decision. An accepted record is never edited: to reverse it, write 
 | [0009](0009-job-unit-choices.md) | Job unit: paths, placeholder, capability set and what is left out | accepted | 2026-12-02 |
 | [0010](0010-polkit-rule-choices.md) | Polkit rule: who, what, which units, and how it falls through | accepted | 2026-12-02 |
 | [0011](0011-host-setup-script.md) | Host setup script, kept identical to the runbook | accepted | 2026-12-02 |
-| [0012](0012-host-capability-model.md) | Host capability model and interruption tolerance | proposed | 2026-12-17 |
+| [0012](0012-host-capability-model.md) | Host capability model and interruption tolerance | accepted | 2026-12-17 |
+| [0013](0013-private-plan-template.md) | Private-plan template in the repo, filled-in copy outside it | accepted | 2026-12-19 |

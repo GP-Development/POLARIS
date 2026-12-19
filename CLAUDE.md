@@ -174,5 +174,6 @@ The registry of every document, built by the engine:
 | `docs/runbook.md` | `runbook` | authoritative | How the owner sets up, hardens and recovers the host, step by step | A setup, recovery or operations step changes, or a file under deploy/system changes | `deploy/system/**` |
 | `docs/security.md` | `security` | authoritative | The threat model, trust boundaries and secrets-handling rules at a glance; the controls log itself lives in security-controls | A new kind of secret, a new trust boundary or a change to the threat model appears |  |
 | `docs/security/controls.md` | `security-controls` | authoritative | The invariants S1 to S12 and the one log of every control that enforces them | A security control is added, changed or removed | `scripts/hooks/**`, `.github/workflows/**`, `.claude/settings.json`, `.gitignore` |
+| `docs/templates/private-plan.example.md` | `private-plan-template` | authoritative | What a private plan holds, as a template to copy outside the repository | The roadmap defers a new kind of detail to the private plan, or the reconcile process changes |  |
 | `docs/todo/README.md` | `todo-index` | generated | The list and status counts of every TODO | Never by hand: regenerate after any TODO changes |  |
 <!-- docsync:end registry -->

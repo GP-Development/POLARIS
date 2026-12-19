@@ -9,6 +9,12 @@
 # this line only stops a copy dropped inside the repo from being committed.
 denylist.txt
 
+# Your filled-in private plan holds real instance details and must live OUTSIDE the repo
+# (T-384, ADR 0013). This only stops a copy dropped inside the repo from being committed.
+# The template (docs/templates/private-plan.example.md) is the one exception.
+private-plan.*
+!private-plan.example.md
+
 # Python build and tool caches.
 __pycache__/
 *.py[cod]
