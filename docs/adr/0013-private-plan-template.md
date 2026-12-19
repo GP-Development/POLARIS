@@ -1,6 +1,6 @@
 # 0013 — Private-plan template in the repo, filled-in copy outside it
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-19
 - Roadmap step: none (process; TODO T-384)
 
