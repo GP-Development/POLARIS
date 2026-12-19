@@ -11,7 +11,8 @@
     "0009",
     "0010",
     "0011",
-    "0012"
+    "0012",
+    "0013"
   ],
   "adrs": {
     "0001": "77eb3150bf8d72c8",
@@ -71,6 +72,17 @@
         "path:tests/unit/test_docsync.py": "f6f3718544b820a1"
       }
     },
+    "private-plan-template": {
+      "fingerprint": "41692c006a2050db",
+      "last_review": {
+        "by": "bootstrap",
+        "date": "2026-12-19",
+        "note": "registered on creation"
+      },
+      "path": "docs/templates/private-plan.example.md",
+      "reviewed_fingerprint": null,
+      "verified_against": {}
+    },
     "readme": {
       "fingerprint": "ef40f5b534ff9791",
       "last_review": {
@@ -118,23 +130,23 @@
       "verified_against": {}
     },
     "security-controls": {
-      "fingerprint": "885df2d8f3af6f5f",
+      "fingerprint": "a48bda538b55c825",
       "last_review": {
         "by": "claude-code",
-        "date": "2026-12-02",
-        "note": "Re-read the new polkit row and the closing 'Not proven' paragraph against deploy/system/polkit/50-polaris-jobs.rules, runbook step 14 and ADR 0010. Every test named exists (PolkitRuleStaticTest, PolkitRuleExecTest, HeaderTest). The row is marked Tested at T-057 and the M0 exit test, Not proven by this PR, with the unverified items (engine, RHEL 9 versions, SELinux type, systemd details, stock default) listed. S11 is stated as the who-may-start-units half only. No hook, workflow, .claude/settings.json or .gitignore changed."
+        "date": "2026-12-19",
+        "note": "Re-read the controls register against .gitignore: the existing untracked-files row still matches its patterns, and the new private-plan row names private-plan.* and !private-plan.example.md as in .gitignore, with PrivatePlanTemplateTest as its test (path:.gitignore)"
       },
       "path": "docs/security/controls.md",
-      "reviewed_fingerprint": "d5ee1da62e2f14e8",
+      "reviewed_fingerprint": "a48bda538b55c825",
       "verified_against": {
         "path:.claude/settings.json": "4b35b8a2de653af1",
         "path:.github/workflows/**": "e333a833e3b06615",
-        "path:.gitignore": "78800fecb178a6b8",
+        "path:.gitignore": "c1b49a149095a5d0",
         "path:scripts/hooks/**": "8da1792830ee09d0"
       }
     },
     "session-loop": {
-      "fingerprint": "3f7531da1259f1f0",
+      "fingerprint": "3baf10e60c5f1a1c",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-02",
@@ -530,8 +542,9 @@
     "T-380",
     "T-381",
     "T-382",
-    "T-383"
+    "T-383",
+    "T-384"
   ],
-  "updated": "2026-12-17",
+  "updated": "2026-12-19",
   "version": 2
 }

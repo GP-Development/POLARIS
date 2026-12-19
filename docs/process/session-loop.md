@@ -83,8 +83,10 @@ Compare its answer with your own; differences are either your gap or a bug.
 ## Keeping the plan in sync
 
 The private plan (with real instance details) is the source for decisions. This repo's
-`docs/plan/roadmap.md` is the generic working copy. When a decision changes, update the
-private plan first, then the roadmap in a PR, with an ADR if it is a design choice.
+`docs/plan/roadmap.md` is the generic working copy. To start your private plan, copy
+`docs/templates/private-plan.example.md` outside the repo (ADR 0013) and never fill it in
+inside the repo. When a decision changes, update the private plan first, then the roadmap
+in a PR, with an ADR if it is a design choice.
 
 **Staleness date.** The roadmap's first lines hold `Last reconciled with private plan:
 YYYY-MM-DD`. You (not Claude Code) set it to today whenever you compare the two and

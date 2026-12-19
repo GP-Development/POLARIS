@@ -84,6 +84,50 @@ class GitignoreTest(unittest.TestCase):
         self.assertEqual(bad, [], "tracked env files must be named .env.example")
 
 
+class PrivatePlanTemplateTest(unittest.TestCase):
+    """T-384 / S12: the template is tracked; a filled-in copy can never be committed."""
+
+    TEMPLATE = REPO / "docs" / "templates" / "private-plan.example.md"
+
+    def _ignored(self, rel: str) -> bool:
+        result = subprocess.run(
+            ["git", "check-ignore", "-q", rel],
+            cwd=REPO,
+            check=False,
+        )
+        return result.returncode == 0
+
+    def test_gitignore_blocks_filled_in_copies(self) -> None:
+        lines = {
+            ln.strip()
+            for ln in (REPO / ".gitignore").read_text(encoding="utf-8").splitlines()
+        }
+        for required in ("private-plan.*", "!private-plan.example.md"):
+            self.assertIn(required, lines, f".gitignore must contain {required!r}")
+
+    def test_filled_in_copy_is_ignored_wherever_it_lands(self) -> None:
+        for rel in ("private-plan.md", "docs/private-plan.md", "docs/templates/private-plan.md"):
+            self.assertTrue(self._ignored(rel), f"{rel} must be ignored")
+
+    def test_template_itself_is_not_ignored(self) -> None:
+        self.assertFalse(self._ignored("docs/templates/private-plan.example.md"))
+
+    def test_template_exists_and_says_copy_it_outside_the_repo(self) -> None:
+        self.assertTrue(self.TEMPLATE.is_file(), "the template is missing")
+        text = self.TEMPLATE.read_text(encoding="utf-8")
+        self.assertIn("outside the repository", text)
+        self.assertIn("config.example.toml", text)
+        self.assertIn("example-host", text)
+
+    def test_template_holds_no_identifying_values(self) -> None:
+        text = self.TEMPLATE.read_text(encoding="utf-8")
+        # Only the fictional fixtures may appear as addresses (S12).
+        for email in re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", text):
+            self.assertEqual(email, "owner@example.com", f"non-fixture email {email!r}")
+        for ip in re.findall(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", text):
+            self.assertTrue(ip.startswith("192.0.2."), f"non-documentation address {ip!r}")
+
+
 class ClaudeSettingsTest(unittest.TestCase):
     def setUp(self) -> None:
         self.path = REPO / ".claude" / "settings.json"
