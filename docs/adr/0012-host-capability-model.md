@@ -1,6 +1,6 @@
 # 0012 — Host capability model and interruption tolerance
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-17
 - Roadmap step: Host capability model (roadmap amendment A1); lands across M0 to M4 as the roadmap's "Where this lands in the stages" table lists
 
