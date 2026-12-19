@@ -20,7 +20,7 @@ specific providers, hypervisors or machines.
 
 1. **Generalize, do not fork.** The instance config declares host capabilities
    (`availability`, `local_inference`, resource budgets, egress budget,
-   `verify_execution`). The reconciler reads them, with measured values, as facts. Core
+   `verify_execution`, `fencing`). The reconciler reads them, with measured values, as facts. Core
    code tests capabilities, never profile or provider names. Host differences live only
    in the config and in host profiles under `deploy/system/`, whose systemd drop-ins may
    change resource settings only.
@@ -47,9 +47,13 @@ specific providers, hypervisors or machines.
 10. **Fencing epoch** (Q6) on profiles with a relay: the publish gate refuses a
     superseded epoch; only an owner action registers a new epoch; fail closed.
 11. **Waiting commands** (Q7) by class with TTLs; **evaluation windows** (Q8) in active
-    host-hours plus a minimum decision count; **egress** (Q9) in priority tiers with
-    notices at thresholds; **caches** at M0/M1 and the **index** at M3b (Q2); **S9** on
-    outbound-only profiles as a three-part scripted check (Q5).
+    host-hours plus a minimum decision count, whichever completes later; **egress** (Q9)
+    in priority tiers (the first threshold starts the defer tier, the second stops new
+    jobs, the nightly backup is essential) with notices at thresholds; **caches** at
+    M0/M1 and the **index** at M3b (Q2); **S9** on outbound-only profiles as a
+    three-part scripted check (Q5). SSH on those profiles arrives over an outbound
+    tunnel to a relay, or through a localhost-only forward on NAT with no relay
+    (clarified 2026-12-19); the second declares `fencing = "none"`.
 
 The owner's rulings on Q1 to Q9 are recorded in the roadmap section "Owner rulings on
 the open questions (2026-12-16)", with the details this record had to fill in.
@@ -86,8 +90,10 @@ profile. Points that touch them:
   token's real lifetime stays bounded; a tap is judged when processed; an expired token
   is never re-opened, even after a backward clock jump. Stale state-changing commands
   need a fresh confirm.
-- **S9:** no profile adds an inbound port. An outbound-only host has none. A relay
-  tunnel, if used, carries SSH only (open question Q5).
+- **S9:** no profile adds an externally reachable inbound port. An outbound-only host has
+  none. A relay tunnel, if used, carries SSH only (Q5). Without a relay, a localhost-only
+  forward on NAT carries SSH, and the S9 check asks that `sshd` is reachable only through
+  the declared path, never on an externally routed interface.
 - **S10:** kill switches still call no model, and are applied first after a gap. While
   the host is off they cannot act; the roadmap says so and lists the owner's
   out-of-band stops. With an emergency stop in force, startup merge verification opens

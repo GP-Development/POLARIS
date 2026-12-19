@@ -113,7 +113,7 @@ hypervisor or machine it runs on.
 | Profile | What it is | What changes |
 | --- | --- | --- |
 | Reference | One always-on cloud VM, small (2 vCPU / 12 GB class), SSH the only inbound port | Nothing. It behaves exactly as the rest of this roadmap says. |
-| Intermittent | A VM that runs part-time. It may be shut down for long periods and resumed later. All network access is outbound-only: NAT networking, optionally a tunnel to an always-on relay; no inbound ports and no bridged networking. | No separate code path. "Interruption tolerance" below applies to every profile; this value only tells notices and the digest to expect gaps. |
+| Intermittent | A VM that runs part-time. It may be shut down for long periods and resumed later. All network access is outbound-only: NAT networking, with SSH either over a tunnel to an always-on relay or through a localhost-only forward and no relay; no externally reachable inbound ports and no bridged networking. | No separate code path. "Interruption tolerance" below applies to every profile; this value only tells notices and the digest to expect gaps. |
 | Migrated | The same VM disk image moved between machines with different resources (fewer vCPUs and less RAM at first, more later). Storage may be HDD or SSD. | Resources are read as facts at boot. See "Migration and cloned disks". |
 | Metered egress | Any profile whose outbound data has a monthly budget or cap. | Egress is counted and budgeted. See "Egress budget". |
 | Local inference available | A host whose own OS (outside the VM) can serve a local model. | An optional provider behind the model client wrapper. Low priority. See "Model client wrapper". |
@@ -443,17 +443,23 @@ No profile adds an inbound port. No webhooks; Telegram stays long-poll. S9 ("no 
 ports beyond SSH") holds on every profile. The reference profile is unchanged: SSH on
 22/tcp, checked as M0 says.
 
-**Outbound-only profiles (ruling Q5).** SSH arrives over an outbound tunnel to an
-always-on relay. Nothing listens on external interfaces. The S9 check has three parts:
+**Outbound-only profiles (ruling Q5).** SSH arrives by one of two declared paths:
+an outbound tunnel to an always-on relay, or a localhost-only forward on NAT with no
+relay (clarified 2026-12-19; the forward is bound to the host machine's loopback, never
+to an externally routed interface). Nothing listens on external interfaces. The S9 check
+has three parts:
 
-1. `sshd` is bound to the tunnel and localhost interfaces only.
+1. `sshd` is reachable only through the declared path: the tunnel and localhost
+   interfaces, or, on a NAT forward, only the guest address the forward delivers to. It
+   is not reachable on any externally routed interface.
 2. An external port scan of the host shows nothing open.
-3. A review of the firewall rules and the tunnel peer configuration.
+3. A review of the firewall rules and the tunnel peer or forward configuration.
 
 The check is a script, run after every host-profile change. Parts 1 and 2 are automatic;
 part 3 prints the configuration for the owner to review. The relay is a new trust
 boundary: whoever controls it can reach the host's SSH port, so key-only SSH (M0) still
-carries the protection.
+carries the protection. A profile that uses the localhost forward has no relay, so it
+declares `fencing = "none"` and relies on the cold or re-key rule.
 
 ### Where this lands in the stages
 
@@ -520,7 +526,7 @@ The owner ruled on every open question. Each ruling is written into the text abo
 | Q2 | Placement of the code-search index and the caches | Split: caches and git mirrors are infrastructure at M0 and M1; the embeddings or code-search index is at M3b, when its consumer exists. |
 | Q3 | Local verify execution | A dedicated no-login verify account, no network, no credentials, limits scaled from config. Interface in the M1 publish gate; runner at M4 with the CI adapter. |
 | Q4 | Auto-merge on a part-time host | Allowed. Startup verification of every pending merge on every boot and every profile, plus a bounded drain through the merge check. The unobserved-red-main window is an accepted, documented residue. |
-| Q5 | SSH transport and the S9 check | An outbound tunnel to an always-on relay; nothing listens externally. A three-part S9 check, as a script run after every host-profile change. |
+| Q5 | SSH transport and the S9 check | Nothing listens externally. SSH arrives either over an outbound tunnel to an always-on relay, or through a localhost-only forward on NAT with no relay (clarified 2026-12-19). A three-part S9 check, as a script run after every host-profile change. |
 | Q6 | Guard against two live copies | A fencing epoch registered with the relay and checked by the publish gate, in addition to the cold or re-key rule. |
 | Q7 | Commands that waited | Per-class TTL: status collapses to the latest; ordinary commands run within TTL; destructive or state-changing ones past a short window need re-confirmation. |
 | Q8 | M5 and M6 evaluation windows | Active host-hours and a minimum decision count, whichever completes later. |
@@ -537,6 +543,10 @@ Details this amendment had to fill in to apply the rulings (for the owner to con
   which class is fixed in code.
 - Q9: the defer tier starts at the first threshold and new jobs stop at the second; the
   nightly backup is in the essential tier.
+- Q5 (clarified 2026-12-19): a localhost-only forward on NAT with no relay is an allowed
+  SSH path, with `fencing = "none"`. S9 part 1 is worded as "reachable only through the
+  declared path". Owner ruling; the S9 script is not built yet, so its M0 test must
+  cover this case.
 
 ---
 
