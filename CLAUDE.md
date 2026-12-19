@@ -32,6 +32,25 @@ file. The human does not need to paste its prompts; act on them as if they had:
 If `session-loop.md` and this file disagree, this file wins. Stop, tell the human and
 ask. Do not pick one silently.
 
+## Current build target (owner's working assumption)
+
+The owner is currently building and deploying the **Intermittent host profile on a
+VirtualBox VM** (a Windows 11 computer running VirtualBox, with a RHEL-compatible 9 guest
+on NAT networking, outbound only, no inbound ports except a localhost-only SSH
+port-forward). This is a working assumption for guidance, **not a repo requirement**.
+
+- **Say it out loud.** When an answer gives deployment or setup instructions, state this
+  assumption at the top ("Assuming the Intermittent / VirtualBox profile"), and give the
+  steps for it. The VM itself (ISO, NAT, snapshot, console) comes from the VirtualBox and
+  distro docs, not from this repo.
+- **Do not customize the repo for it.** Code, `deploy/system/` and the runbook stay
+  platform-agnostic (roadmap amendment A1: generalize, do not fork). Host differences
+  live in the instance config and in profiles, never in forks of the reference files.
+  Any wish to record this setup in the repo goes through an ADR and a TODO.
+- **Same security rules.** The profile never weakens a control (S1–S12). No real
+  hostnames, addresses or account names are written here (S12).
+- **Not another task's setting.** If the owner names a different target, follow that.
+
 ## 1. Scope of a session
 
 - Work on **one build step of one milestone** per session. The human names it at the
