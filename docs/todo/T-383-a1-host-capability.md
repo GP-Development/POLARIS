@@ -1,11 +1,11 @@
 ---
 id: T-383
 title: "Amend the roadmap with the host capability model (A1)"
-status: in_review
+status: in_progress
 priority: P2
 produces: [docs/plan/roadmap.md, docs/adr/0012-host-capability-model.md, config.example.toml]
 blocked_by: []
-updated: 2026-12-17
+updated: 2026-12-19
 roadmap: "Host capability model (amendment A1, 2026-12-17)"
 ---
 
@@ -45,3 +45,4 @@ choices only the owner can make (session-loop, "Keeping the plan in sync").
 - Design only: no code, no change to `deploy/system/`, no change to S1 to S12.
 - Implementation TODOs per stage are not created yet; they follow ADR 0012's acceptance.
 - 2026-12-16 rulings applied in a follow-up commit; the 'Where this lands' table lists the stage of each.
+- 2026-12-19: owner clarified Q5 (a localhost-only forward on NAT with no relay is an allowed SSH path, `fencing = "none"`). Applied to the roadmap (Q5 row, S9 part 1, Intermittent row, details-to-confirm) and ADR 0012 (decisions 1, 11, S9 bullet; Q8 "whichever completes later"; Q9 thresholds). Awaiting owner confirmation and ADR 0012 ruling.
