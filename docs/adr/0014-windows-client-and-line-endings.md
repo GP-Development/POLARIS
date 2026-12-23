@@ -1,6 +1,6 @@
 # 0014 — LF line endings everywhere, and PowerShell forms of the client commands
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-23
 - Roadmap step: none
 

@@ -27,7 +27,7 @@ The owner can follow the runbook from Windows 11 PowerShell, and a Windows check
 - [x] `.gitattributes` forces LF, and a test shows it beats `core.autocrlf=true`.
 - [x] Every client-side block in the runbook has a PowerShell twin, and tests run the copy and login-check blocks.
 - [ ] The owner has run the PowerShell blocks on Windows 11 (Windows PowerShell 5.1 is not tested in CI).
-- [ ] The owner has accepted ADR 0014.
+- [x] The owner has accepted ADR 0014 (2026-12-23).
 - [ ] Every path in `produces` exists and none is a `stub` or `draft`.
 - [ ] Every doc in `produces` has been re-read and reviewed.
 - [ ] `python3 scripts/docsync.py check` passes.
