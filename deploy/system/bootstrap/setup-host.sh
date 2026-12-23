@@ -108,6 +108,11 @@ read_tty() { read -r -p "$1" "$2" </dev/tty; }
 
 print_block() { printf '\n--- Step %s, %s ---\n%s\n' "$CUR_STEP" "$1" "$2"; }
 
+# Blocks for your computer are shown in bash. The runbook holds the PowerShell form.
+windows_note() {
+  say "(Commands for your own computer on Windows: use the PowerShell block in docs/runbook.md, Step $CUR_STEP.)"
+}
+
 run_child() { bash -euo pipefail -c "$1" </dev/tty; }
 
 choose_run() {
@@ -157,6 +162,7 @@ show_manual() {
   cmds=$(cat)
   if [ "$MODE" = verify ]; then return 0; fi
   print_block "block $2 (for YOU to run where the runbook says; this script never runs it)" "$cmds"
+  windows_note
   if [ "$MODE" = dry ]; then say "[dry-run] not run"; return 0; fi
   read_tty "Press Enter when you have done this, as the runbook says: " _
 }
@@ -182,6 +188,7 @@ show_verify() {
   local cmds
   cmds=$(cat)
   print_block "check $2 (for YOU to run from your computer; this script never runs it)" "$cmds"
+  windows_note
   if [ "$MODE" = dry ]; then say "[dry-run] not run"; return 0; fi
   if [ "$MODE" = verify ]; then say "[verify] run this one yourself, from your computer"; return 0; fi
   read_tty "Press Enter when you have run it: " _

@@ -30,3 +30,4 @@ One file per decision. An accepted record is never edited: to reverse it, write 
 | [0011](0011-host-setup-script.md) | Host setup script, kept identical to the runbook | accepted | 2026-12-02 |
 | [0012](0012-host-capability-model.md) | Host capability model and interruption tolerance | accepted | 2026-12-17 |
 | [0013](0013-private-plan-template.md) | Private-plan template in the repo, filled-in copy outside it | accepted | 2026-12-19 |
+| [0014](0014-windows-client-and-line-endings.md) | LF line endings everywhere, and PowerShell forms of the client commands | accepted | 2026-12-23 |
