@@ -136,8 +136,11 @@ class PowerShellTwinTest(unittest.TestCase):
         self.assertNotRegex(RUNBOOK_TEXT, r'(?m)^"\$D/bootstrap/setup-host\.sh"')
 
 
-@unittest.skipUnless(shutil.which("pwsh"), "pwsh is not installed")
 class PowerShellRunTest(unittest.TestCase):
+    def setUp(self) -> None:
+        if not shutil.which("pwsh"):
+            self.skipTest("pwsh is not installed")
+
     def _run(self, block: str, cwd: Path, ssh_error: str = "") -> str:
         bin_dir = cwd / "bin"
         bin_dir.mkdir(exist_ok=True)
