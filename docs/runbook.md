@@ -45,6 +45,11 @@ type, and never write your real values into this repository (invariant S12).
 | `<owner-public-key>` | the whole public key line of the ops-agent key pair |
 | `example-project` | a project POLARIS will manage later (not used in M0) |
 
+**Your computer.** Commands for your own computer are given twice: `bash` for Linux
+and macOS, and `powershell` for Windows 11. Run one of the two, never both. Commands
+for the host are `bash` only. On Windows you need Git and the OpenSSH Client (check
+with `ssh -V`); you do not need Git Bash (ADR 0014).
+
 **Requirements you meet with your provider.** The runbook only states what is needed.
 Do this with your provider, using its own tools:
 
@@ -67,11 +72,51 @@ computer.
 of this repository, make a checksum list, copy the folder and the list, then check them
 on the host. A mismatch means a file changed on the way. Stop and find out why.
 
+The files must have Linux (LF) line endings. `.gitattributes` makes Git check them out
+that way. A clone made before that file existed may still have Windows (CRLF) endings,
+and the checksum cannot show it, because the list is made from your own copy. If in
+doubt, clone again. Do not convert the files by hand, here or on the host. If
+`polaris-deploy` is already on the host from an earlier try, rename it there first.
+
+On Linux or macOS, this must print nothing:
+
+```bash
+grep -rl $'\r' deploy/system
+```
+
+Then:
+
 ```bash
 ( cd deploy/system && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum ) > polaris-system.sha256
 ssh admin@example-host 'mkdir -p ~/polaris-deploy'
 scp -r deploy/system admin@example-host:polaris-deploy/
 scp polaris-system.sha256 admin@example-host:polaris-deploy/
+```
+
+On Windows (PowerShell):
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $list = Join-Path $PWD.ProviderPath 'polaris-system.sha256'
+    if (Test-Path $list) { Remove-Item $list }
+    $root = (Resolve-Path 'deploy/system').ProviderPath
+    $lines = foreach ($file in Get-ChildItem $root -Recurse -File -Force) {
+        if ([IO.File]::ReadAllBytes($file.FullName) -contains 13) {
+            throw "Windows line endings in $($file.FullName). Stop and clone again."
+        }
+        $name = $file.FullName.Substring($root.Length + 1).Replace('\', '/')
+        $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+        "$($hash.ToLowerInvariant())  ./$name"
+    }
+    [IO.File]::WriteAllText($list, ($lines -join "`n") + "`n")
+    ssh admin@example-host 'mkdir -p ~/polaris-deploy'
+    if ($LASTEXITCODE) { throw 'The connection failed. Nothing was copied.' }
+    scp -r deploy/system admin@example-host:polaris-deploy/
+    if ($LASTEXITCODE) { throw 'Copying the folder failed.' }
+    scp polaris-system.sha256 admin@example-host:polaris-deploy/
+    if ($LASTEXITCODE) { throw 'Copying the checksum list failed.' }
+}
 ```
 
 On the host, in every new session, set the folder name once, then check:
@@ -100,11 +145,12 @@ command or a Verify block here, change it in the script in the same PR.
 
 It is already on the host: it is in `deploy/system/`, which you copied above. Run the
 checksum check from "Before you start" by hand first, then run it from the copy on the host
-(never as root; it calls `sudo` itself):
+(never as root; it calls `sudo` itself). Start it with `bash`, because a copy made from
+Windows loses the executable bit:
 
 ```bash
-"$D/bootstrap/setup-host.sh" --dry-run
-"$D/bootstrap/setup-host.sh"
+bash "$D/bootstrap/setup-host.sh" --dry-run
+bash "$D/bootstrap/setup-host.sh"
 ```
 
 What it does, and what it refuses:
@@ -237,11 +283,24 @@ On your computer (not on the host), make the admin key pair. Give it a passphras
 ssh-keygen -t ed25519 -a 64 -f ~/.ssh/example-host-admin -C owner@example.com
 ```
 
+On Windows (PowerShell):
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.ssh" | Out-Null
+ssh-keygen -t ed25519 -a 64 -f "$HOME\.ssh\example-host-admin" -C owner@example.com
+```
+
 Print the public half (the file ending in `.pub`) and copy that one line. Never copy the
 file without `.pub`:
 
 ```bash
 cat ~/.ssh/example-host-admin.pub
+```
+
+On Windows (PowerShell):
+
+```powershell
+Get-Content "$HOME\.ssh\example-host-admin.pub"
 ```
 
 On the host, in your existing session, add that line. Put it between the quotes where
@@ -261,6 +320,12 @@ From a new terminal on your computer, with the first session still open:
 
 ```bash
 ssh -i ~/.ssh/example-host-admin -o IdentitiesOnly=yes admin@example-host 'echo admin-path-ok; id -un'
+```
+
+On Windows (PowerShell):
+
+```powershell
+ssh -i "$HOME\.ssh\example-host-admin" -o IdentitiesOnly=yes admin@example-host 'echo admin-path-ok; id -un'
 ```
 
 **Expected output**
@@ -833,6 +898,13 @@ ssh-keygen -t ed25519 -a 64 -f ~/.ssh/example-host-ops-agent -C owner@example.co
 scp -i ~/.ssh/example-host-admin -o IdentitiesOnly=yes ~/.ssh/example-host-ops-agent.pub admin@example-host:ops-agent.pub
 ```
 
+On Windows (PowerShell):
+
+```powershell
+ssh-keygen -t ed25519 -a 64 -f "$HOME\.ssh\example-host-ops-agent" -C owner@example.com
+scp -i "$HOME\.ssh\example-host-admin" -o IdentitiesOnly=yes "$HOME\.ssh\example-host-ops-agent.pub" admin@example-host:ops-agent.pub
+```
+
 On the host, as admin. This builds the key line from the reviewed template. It takes the
 key type and key data from the uploaded public key (and leaves out the comment):
 
@@ -863,6 +935,14 @@ From your computer:
 ssh -i ~/.ssh/example-host-ops-agent -o IdentitiesOnly=yes ops-agent@example-host 'id -un'
 ssh -i ~/.ssh/example-host-admin -o IdentitiesOnly=yes -o BatchMode=yes ops-agent@example-host true 2>&1 | grep -c 'Permission denied'
 ssh -i ~/.ssh/example-host-ops-agent -o IdentitiesOnly=yes -o BatchMode=yes admin@example-host true 2>&1 | grep -c 'Permission denied'
+```
+
+On Windows (PowerShell):
+
+```powershell
+ssh -i "$HOME\.ssh\example-host-ops-agent" -o IdentitiesOnly=yes ops-agent@example-host 'id -un'
+(ssh -i "$HOME\.ssh\example-host-admin" -o IdentitiesOnly=yes -o BatchMode=yes ops-agent@example-host true 2>&1 | Select-String -SimpleMatch 'Permission denied').Count
+(ssh -i "$HOME\.ssh\example-host-ops-agent" -o IdentitiesOnly=yes -o BatchMode=yes admin@example-host true 2>&1 | Select-String -SimpleMatch 'Permission denied').Count
 ```
 
 **Expected output**
@@ -955,6 +1035,16 @@ ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password -o BatchMode
 ssh -i ~/.ssh/example-host-admin -o IdentitiesOnly=yes -o BatchMode=yes root@example-host true 2>&1 | grep -c 'Permission denied'
 ssh -i ~/.ssh/example-host-admin -o IdentitiesOnly=yes -o BatchMode=yes polaris@example-host true 2>&1 | grep -c 'Permission denied'
 ssh -i ~/.ssh/example-host-ops-agent -o IdentitiesOnly=yes ops-agent@example-host 'id -un'
+```
+
+On Windows (PowerShell):
+
+```powershell
+ssh -i "$HOME\.ssh\example-host-admin" -o IdentitiesOnly=yes admin@example-host 'echo admin-still-ok'
+(ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password -o BatchMode=yes admin@example-host true 2>&1 | Select-String -SimpleMatch 'Permission denied (publickey)').Count
+(ssh -i "$HOME\.ssh\example-host-admin" -o IdentitiesOnly=yes -o BatchMode=yes root@example-host true 2>&1 | Select-String -SimpleMatch 'Permission denied').Count
+(ssh -i "$HOME\.ssh\example-host-admin" -o IdentitiesOnly=yes -o BatchMode=yes polaris@example-host true 2>&1 | Select-String -SimpleMatch 'Permission denied').Count
+ssh -i "$HOME\.ssh\example-host-ops-agent" -o IdentitiesOnly=yes ops-agent@example-host 'id -un'
 ```
 
 **Expected output**

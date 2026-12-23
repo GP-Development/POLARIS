@@ -1,0 +1,3 @@
+# Force LF line endings in every checkout, whatever core.autocrlf says (ADR 0014).
+# Files in deploy/system/ are installed as root and must match what was reviewed.
+* text=auto eol=lf

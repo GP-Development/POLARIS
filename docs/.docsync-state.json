@@ -12,7 +12,8 @@
     "0010",
     "0011",
     "0012",
-    "0013"
+    "0013",
+    "0014"
   ],
   "adrs": {
     "0001": "77eb3150bf8d72c8",
@@ -108,16 +109,16 @@
       "verified_against": {}
     },
     "runbook": {
-      "fingerprint": "c3a6147dc42c613b",
+      "fingerprint": "cce7d471f9433d21",
       "last_review": {
         "by": "claude-code",
-        "date": "2026-12-02",
-        "note": "Re-read the new 'Run the steps with the script' section against deploy/system/** (new bootstrap/setup-host.sh): location, refusals, prompts, print-only blocks, STOP AND CHECK acks and modes all match the script; existing steps unchanged."
+        "date": "2026-12-23",
+        "note": "Re-read against deploy/system/**: only bootstrap/setup-host.sh changed (adds a note pointing Windows users to the PowerShell blocks). Runbook now starts it with bash, matches its client-block handling, and adds LF and PowerShell text."
       },
       "path": "docs/runbook.md",
-      "reviewed_fingerprint": "c3a6147dc42c613b",
+      "reviewed_fingerprint": "40262400267d5eeb",
       "verified_against": {
-        "path:deploy/system/**": "5a7c87d0dc7f4110"
+        "path:deploy/system/**": "730779186a9378c0"
       }
     },
     "security": {
@@ -132,7 +133,7 @@
       "verified_against": {}
     },
     "security-controls": {
-      "fingerprint": "a48bda538b55c825",
+      "fingerprint": "04ffc2dfc2a66f7d",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-19",
@@ -545,8 +546,9 @@
     "T-381",
     "T-382",
     "T-383",
-    "T-384"
+    "T-384",
+    "T-385"
   ],
-  "updated": "2026-12-19",
+  "updated": "2026-12-23",
   "version": 2
 }
