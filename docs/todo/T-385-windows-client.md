@@ -1,7 +1,7 @@
 ---
 id: T-385
 title: "Make the deployment commands work from Windows PowerShell and force LF line endings"
-status: in_progress
+status: in_review
 priority: P1
 produces: [docs/adr/0014-windows-client-and-line-endings.md, docs/runbook.md, docs/security/controls.md]
 blocked_by: []
