@@ -176,14 +176,14 @@
       }
     },
     "session-loop": {
-      "fingerprint": "dce3d636e04581fc",
+      "fingerprint": "6142bd85604f91a8",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-24",
-        "note": "Re-read the whole doc against scripts/hooks/pre-commit (now tracked 100755). Removed the chmod +x setup line and added the one-time pull note, tried in a scratch clone."
+        "note": "Re-read the whole doc. Added the branch protection section, checked against the protect-main ruleset read from the GitHub API on 2026-12-24. Not changed, raised with the owner: 'Where Claude Code runs' names only the owner's machine, but sessions also run as cloud sessions."
       },
       "path": "docs/process/session-loop.md",
-      "reviewed_fingerprint": "dce3d636e04581fc",
+      "reviewed_fingerprint": "6142bd85604f91a8",
       "verified_against": {
         "path:scripts/hooks/**": "8da1792830ee09d0"
       }
