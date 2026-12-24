@@ -1,11 +1,11 @@
 ---
 id: T-025
 title: "Turn on passkey or hardware-key sign-in for the owner's GitHub account"
-status: not_started
+status: done
 priority: P0
 produces: []
 blocked_by: []
-updated: 2026-12-02
+updated: 2026-12-24
 roadmap: "Stage P — Prepare (no code)"
 ---
 
@@ -25,9 +25,10 @@ Claude Code must not do this step. It may only explain it or update docs afterwa
 
 ## Definition of done
 
-- [ ] GitHub shows a passkey or security key as a sign-in method.
-- [ ] The owner has recorded the result in this TODO's Notes (no secrets, no identifying data) and set the status.
+- [x] GitHub shows a passkey or security key as a sign-in method.
+- [x] The owner has recorded the result in this TODO's Notes (no secrets, no identifying data) and set the status.
 
 ## Notes
 
 - Roadmap line covered: Turn on passkey or hardware-key sign-in
+- 2026-12-24: the owner reported this complete. The boxes rest on that report; Claude Code did not verify it.

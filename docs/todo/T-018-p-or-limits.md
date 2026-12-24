@@ -1,11 +1,11 @@
 ---
 id: T-018
 title: "Set a hard credit limit on each OpenRouter key"
-status: not_started
+status: done
 priority: P0
 produces: []
 blocked_by: [T-017]
-updated: 2026-12-02
+updated: 2026-12-24
 roadmap: "Stage P — Prepare (no code)"
 ---
 
@@ -25,9 +25,10 @@ Claude Code must not do this step. It may only explain it or update docs afterwa
 
 ## Definition of done
 
-- [ ] Each key shows a hard credit limit taken from the instance budget.
-- [ ] The owner has recorded the result in this TODO's Notes (no secrets, no identifying data) and set the status.
+- [x] Each key shows a hard credit limit taken from the instance budget.
+- [x] The owner has recorded the result in this TODO's Notes (no secrets, no identifying data) and set the status.
 
 ## Notes
 
 - Roadmap line covered: each with a hard credit limit from the instance budget.
+- 2026-12-24: the owner reported this complete. The boxes rest on that report; Claude Code did not verify it.
