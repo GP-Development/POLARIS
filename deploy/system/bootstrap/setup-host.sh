@@ -576,6 +576,8 @@ RB_VERIFY_13_1
 # runbook-step: 14
 step_14() {
   run_host 14 1 <<'RB_HOST_14_1'
+sudo dnf -y --setopt=install_weak_deps=False install polkit
+sudo systemctl start polkit
 sudo stat -c '%a %U:%G %n' /etc/polkit-1/rules.d
 sudo install -o root -g root -m 0644 "$D/polkit/50-polaris-jobs.rules" /etc/polkit-1/rules.d/50-polaris-jobs.rules
 sudo restorecon -nv /etc/polkit-1/rules.d/50-polaris-jobs.rules
@@ -583,10 +585,10 @@ RB_HOST_14_1
   run_verify 14 1 <<'RB_VERIFY_14_1'
 pkaction --version
 systemctl --version | head -n 1
+systemctl is-active polkit
 sudo stat -c '%a %U:%G %n' /etc/polkit-1/rules.d/50-polaris-jobs.rules
 sudo ls -Z /etc/polkit-1/rules.d/50-polaris-jobs.rules
 sudo restorecon -nv /etc/polkit-1/rules.d/50-polaris-jobs.rules
-sudo journalctl -u polkit -b --no-pager | grep -iE 'rules|error'
 sudo sh -c '
 setpriv --reuid=polaris --regid=polaris --init-groups sleep 60 &
 S=$!
@@ -604,6 +606,7 @@ chk "${P}.service" start
 chk sshd.service start
 kill $S
 '
+sudo journalctl -u polkit -b --no-pager | grep -iE 'rules|error'
 RB_VERIFY_14_1
   if [ "$MODE" = verify ]; then
     say "Check B of step 14 starts a job unit, so --verify leaves it out. Run it by hand once."

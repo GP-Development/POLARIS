@@ -205,8 +205,6 @@ BASE_COMMANDS = frozenset(
         "ssh-keygen",
         "setpriv",
         "logrotate",
-        "pkaction",
-        "pkcheck",
         "chk",
         "sshd",
     ]
@@ -219,11 +217,16 @@ PACKAGE_COMMANDS = {
     "squid": "squid",
     "nft": "nftables",
     "firewall-cmd": "firewalld",
+    "pkaction": "polkit",
+    "pkcheck": "polkit",
 }
+# folder -> the package that creates it; no command check can see a path
+PACKAGE_PATHS = {"/etc/polkit-1/": "polkit"}
 PACKAGE_UNITS = {
     "firewalld": "firewalld",
     "squid": "squid",
     "postgresql": "postgresql-server",
+    "polkit": "polkit",
 }
 
 
@@ -232,7 +235,12 @@ def provisioning_problems(blocks: list[tuple[int, str]]) -> list[str]:
     users = {"root", "admin"}
     problems = []
     for step, block in blocks:
-        for segment in _segments(block):
+        # `sudo sh -c` text is checked too, after the commands around it.
+        inner = "\n".join(ROOT_SHELL_RE.findall(block))
+        for segment in _segments(block) + _segments(inner):
+            for path, package in PACKAGE_PATHS.items():
+                if path in segment and package not in installed:
+                    problems.append(f"step {step}: {path} before {package}")
             word = _command_word(segment)
             if word.startswith("-") or not re.match(r"^[\w.\[-]+$", word):
                 continue
@@ -245,7 +253,7 @@ def provisioning_problems(blocks: list[tuple[int, str]]) -> list[str]:
                 installed.update(segment.split(" install ", 1)[1].split())
                 if "postgresql-server" in installed:
                     users.add("postgres")
-            enable = re.search(r"systemctl enable --now (\w+)$", segment)
+            enable = re.search(r"systemctl (?:enable --now|start) (\w+)$", segment)
             needs = PACKAGE_UNITS.get(enable.group(1)) if enable else None
             if needs and needs not in installed:
                 problems.append(f"step {step}: {needs} not installed before enable")
@@ -274,6 +282,10 @@ class ProvisioningOrderTest(unittest.TestCase):
             "sudo firewall-cmd --list-all",
             "sudo -u nobody-yet true",
             "frobnicate --all",
+            "pkaction --version",
+            "sudo stat -c %a /etc/polkit-1/rules.d",
+            "sudo systemctl start polkit",
+            "sudo sh -c '\npkcheck --version\n'",
         ):
             with self.subTest(command=bad):
                 self.assertTrue(provisioning_problems([(1, bad)]))
@@ -433,6 +445,44 @@ class SecondRunTest(unittest.TestCase):
                     ),
                     1,
                 )
+
+
+class PolkitPackageTest(unittest.TestCase):
+    """S1 + S11: step 14 must work on a host that has no polkit yet (T-390).
+
+    A minimal install has no polkit, so /etc/polkit-1/rules.d does not exist. The fake
+    `dnf` makes that folder only when it is asked to install polkit.
+    """
+
+    FAKE_DNF = (
+        'echo "$*" >> "$FAKE/dnf.log"\n'
+        'case " $* " in *" install polkit "*) mkdir -p "$FAKE/etc/polkit-1/rules.d" ;; esac'
+    )
+    RULE = "/etc/polkit-1/rules.d/50-polaris-jobs.rules"
+
+    def test_step_14_installs_polkit_first_and_runs_twice(self) -> None:
+        for by_hand in (False, True):
+            with self.subTest(by_hand=by_hand):
+                host = FakeRoot(self)
+                (host.bin / "dnf").write_text(
+                    f"#!/usr/bin/env bash\n{self.FAKE_DNF}\n", encoding="utf-8"
+                )
+                for _ in range(2):
+                    done = host.run(_commands(14), by_hand=by_hand)
+                    self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                    self.assertEqual(done.stderr, "")
+                self.assertNotEqual(host.read(self.RULE), "")
+                self.assertIn(
+                    "--setopt=install_weak_deps=False install polkit",
+                    host.read("dnf.log"),
+                )
+                self.assertIn("start polkit", host.read("systemctl.log"))
+
+    def test_the_journal_is_read_after_polkit_has_been_asked(self) -> None:
+        """polkitd logs only once it runs, so an earlier read can show nothing."""
+        check = _verify(14)
+        self.assertIn("systemctl is-active polkit\n", check)
+        self.assertLess(check.index("pkcheck"), check.index("journalctl -u polkit"))
 
 
 class MissingInputTest(unittest.TestCase):

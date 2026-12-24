@@ -17,7 +17,8 @@
     "0015",
     "0016",
     "0017",
-    "0018"
+    "0018",
+    "0019"
   ],
   "adrs": {
     "0001": "77eb3150bf8d72c8",
@@ -114,16 +115,16 @@
       "verified_against": {}
     },
     "runbook": {
-      "fingerprint": "199eb25420381d8d",
+      "fingerprint": "d6a1ec8ec3b809d1",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-24",
-        "note": "Re-read against deploy/system/**: only bootstrap/setup-host.sh changed. Its command and Verify blocks match the runbook (sync tests); script section updated for the step 4 reboot stop and --verify skipping check B; step 9 zone text corrected. No host run."
+        "note": "Checked deploy/system/**: the only change is bootstrap/setup-host.sh step 14 (install polkit without weak deps, start it, is-active check, journal read after check A). Re-read step 14 and compared it with the script; the sync test passes. The polkit rule and other deploy files are unchanged. Not run on a host."
       },
       "path": "docs/runbook.md",
-      "reviewed_fingerprint": "199eb25420381d8d",
+      "reviewed_fingerprint": "d6a1ec8ec3b809d1",
       "verified_against": {
-        "path:deploy/system/**": "b99b01bf89351c82"
+        "path:deploy/system/**": "3c1e03b7874e9db4"
       }
     },
     "security": {
@@ -138,7 +139,7 @@
       "verified_against": {}
     },
     "security-controls": {
-      "fingerprint": "06b29ade108f0c16",
+      "fingerprint": "a79d32e397a32e27",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-19",
@@ -556,7 +557,8 @@
     "T-386",
     "T-387",
     "T-388",
-    "T-389"
+    "T-389",
+    "T-390"
   ],
   "updated": "2026-12-24",
   "version": 2
