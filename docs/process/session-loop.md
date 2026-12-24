@@ -35,6 +35,15 @@ be overwritten". Run `git -c core.fileMode=false pull` for that one pull.
 The denylist lives outside the repo on purpose: it is a list of exactly the things that
 must never be committed.
 
+## Branch protection on `main`
+
+The `protect-main` ruleset (GitHub: Settings, Rules, Rulesets) is Active on the default
+branch with an empty bypass list. It requires a pull request, blocks force pushes and
+blocks deletion. It requires **0 approvals** and no code owner review, because pull
+requests are opened under the owner's account and an author cannot approve their own. So
+it stops direct pushes to `main`; reading the diff before merging is still the owner's job.
+It does not require status checks, so look at CI before you merge.
+
 ## The loop, per build step
 
 1. **Plan** — start Claude Code in plan mode with the prompt below. Read its plan. Push

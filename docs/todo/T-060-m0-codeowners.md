@@ -1,7 +1,7 @@
 ---
 id: T-060
 title: "Write the CODEOWNERS template for managed repos"
-status: in_review
+status: done
 priority: P0
 produces: [templates/managed-repo/CODEOWNERS, tests/unit/test_managed_repo_templates.py, docs/security/controls.md]
 blocked_by: [T-029]
@@ -26,14 +26,14 @@ The file goes into each managed repo, which only the owner configures; on GitHub
 
 ## Definition of done
 
-- [ ] The template covers every listed path.
-- [ ] A test checks each path is present.
-- [ ] The same test runs the S12 identity scan over everything in `templates/` (fictional names only).
-- [ ] The test was written first and failed before the change; `ruff`, `mypy --strict` and the unit tests pass.
-- [ ] `docs/security/controls.md` has a row for this control naming S6 and its test.
-- [ ] Every path in `produces` exists and none is a `stub` or `draft`.
-- [ ] Every doc in `produces` has been re-read and reviewed.
-- [ ] `python3 scripts/docsync.py check` passes.
+- [x] The template covers every listed path.
+- [x] A test checks each path is present.
+- [x] The same test runs the S12 identity scan over everything in `templates/` (fictional names only).
+- [x] The test was written first and failed before the change; `ruff`, `mypy --strict` and the unit tests pass.
+- [x] `docs/security/controls.md` has a row for this control naming S6 and its test.
+- [x] Every path in `produces` exists and none is a `stub` or `draft`.
+- [x] Every doc in `produces` has been re-read and reviewed.
+- [x] `python3 scripts/docsync.py check` passes.
 
 ## Notes
 
@@ -48,3 +48,4 @@ The file goes into each managed repo, which only the owner configures; on GitHub
   - Require code owner review in a managed repo only once its PRs are opened by the POLARIS GitHub App: an author cannot approve their own PR.
   - Before POLARIS itself becomes a managed repo (M7), decide how its CODEOWNERS names the owner without breaking S12.
 - Owner decision 2026-12-24 (at plan approval): use `.claude/` (any depth) instead of `/.claude/`, and add `/.mcp.json` (ADR 0024).
+- 2026-12-24: merged; CI passed. Built: the template and its test. Adding it to each managed repo is T-067; until then, and without a code owner ruleset there, it blocks nothing.
