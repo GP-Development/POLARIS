@@ -105,16 +105,18 @@ GitHub permissions and the checks above.
 
 ### Ops agent (M0, "Ops agent": ADR 0023, runbook steps 17 and 18)
 
-Applied by the owner, by hand. **Not yet proven on a host.** The tests run the script
-against fakes and parse the files; `sudo -l` on the real host (runbook step 18) and the M0
-exit test are what prove S11.
+Applied by the owner, by hand. The tests run the script against fakes and parse the files.
+The owner reported steps 17 and 18 matching Expected output on a host (2026-12-24): file
+ownership, the nine lines in `sudo -l`, and refusal of an extra argument and another
+command. **S11 is not yet proven by its exit test**. Only `status` and `deploy-status`
+have been run on a host.
 
 | Control | Invariant(s) | Enforced by (file under `deploy/system/`) | Test | Added in |
 | --- | --- | --- | --- | --- |
 | `agent-ops` takes exactly one of nine words, matched literally; the word is never put into a command or printed; programs are called by absolute path; bash privileged mode; no pager, editor or shell; `BASH_ENV` not passed on | S11 | `agent-ops/agent-ops`, installed root-owned in a root-owned folder | `test_agent_ops.py::ArgumentTest`, `StaticTest`, `VerbTest`. Ownership on the host: runbook step 17 | M0 |
 | `sudoers`: nine exact command lines for `ops-agent`, no wildcard; `env_reset`, `!setenv`, `use_pty`, fixed `secure_path` | S11 | `sudoers/polaris-ops-agent` | `test_host_config_static.py::SudoersTest`, `test_host_config_parsers.py::SudoersParserTest` (`visudo`, `cvtsudoers`), `test_agent_ops.py::StaticTest` (same nine verbs). Real refusals: runbook step 18 | M0 |
 | Restarts, cleanup and updates refuse while a job unit is active, or if that cannot be checked | S11 (limits when an allowed verb acts) | `agent-ops/agent-ops` | `test_agent_ops.py::VerbTest`. A job may start just after the check | M0 |
-| Updates need a permit only root can create: root-owned, not a link, not group or world writable, under 60 minutes old, used once; `dnf` cannot be given a new signing key; runs as its own unit | S11 | `agent-ops/agent-ops` | `test_agent_ops.py::SecurityUpdatesTest`. The empty `gpgkey` option is **not yet proven** on a host (runbook step 17) | M0 |
+| Updates need a permit only root can create: root-owned, not a link, not group or world writable, under 60 minutes old, used once; `dnf` cannot be given a new signing key; runs as its own unit | S11 | `agent-ops/agent-ops` | `test_agent_ops.py::SecurityUpdatesTest`. On the owner's host `dnf config-manager` showed the key list empty with the option set (step 17); no update has been run with it | M0 |
 | `clean-jobs` lists and deletes as `polaris`, only real folders named like job ids and older than a root-owned number of days; prints counts only | S11; S1 (nothing is deleted with root's reach) | `agent-ops/agent-ops` | `test_agent_ops.py::CleanJobsTest` (links, odd names, swapped folder, bad values). The identity change is faked: runbook step 17 | M0 |
 | `disk-report` sizes a fixed list; no name read from disk reaches the AI agent | S11, S12 (supports) | `agent-ops/agent-ops` | `test_agent_ops.py::VerbTest` | M0 |
 | Journal persistent and capped; `/var/log/polaris` rotated as `polaris`; `rotate-logs` never forces rotation | S11 (supports) | `journald/10-polaris.conf`, `logrotate/polaris` | `test_host_config_static.py::OpsLogConfigTest`, `test_host_config_parsers.py::PolarisLogrotateTest` | M0 |
