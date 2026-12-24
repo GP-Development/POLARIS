@@ -14,6 +14,16 @@
     ]
   },
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ \"$CLAUDE_CODE_REMOTE\" != true ] || git -C \"$CLAUDE_PROJECT_DIR\" config core.hooksPath scripts/hooks || echo \"WARNING: pre-commit hook NOT enabled\""
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Write|Edit|MultiEdit|NotebookEdit",
