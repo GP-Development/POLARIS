@@ -69,6 +69,10 @@ class HeaderTest(unittest.TestCase):
         ("postgresql/pg_ident.conf", "#"),
         ("postgresql/01-create-role.sql", "--"),
         ("dnf-automatic/automatic.conf", "#"),
+        ("agent-ops/agent-ops", "#"),
+        ("sudoers/polaris-ops-agent", "#"),
+        ("journald/10-polaris.conf", "#"),
+        ("logrotate/polaris", "#"),
     ]
 
     def test_every_file_names_its_invariant_and_purpose(self) -> None:
@@ -81,6 +85,55 @@ class HeaderTest(unittest.TestCase):
                 self.assertGreaterEqual(
                     len(header.strip().splitlines()), 3, "header too short"
                 )
+
+
+class SudoersTest(unittest.TestCase):
+    """S11: ops-agent's sudo rights are nine exact command lines and two safe settings."""
+
+    REL = "sudoers/polaris-ops-agent"
+
+    def test_only_defaults_for_ops_agent_and_its_nine_lines(self) -> None:
+        lines = _active(self.REL)
+        defaults = [line for line in lines if line.startswith("Defaults")]
+        self.assertEqual(
+            defaults,
+            [
+                "Defaults:ops-agent env_reset, !setenv, use_pty",
+                'Defaults:ops-agent secure_path="/usr/sbin:/usr/bin"',
+            ],
+        )
+        grants = [line for line in lines if not line.startswith("Defaults")]
+        self.assertEqual(len(grants), 9)
+        for line in grants:
+            with self.subTest(line=line):
+                self.assertRegex(
+                    line,
+                    r"^ops-agent ALL=\(root\) NOPASSWD: "
+                    r"/usr/local/lib/agent-ops/agent-ops [a-z-]+$",
+                )
+
+    def test_nothing_widens_the_grant(self) -> None:
+        text = "\n".join(_active(self.REL))
+        for bad in (r"\*", r"\?", r"\bSETENV\b", r"env_keep", r"#include", r"@include"):
+            with self.subTest(pattern=bad):
+                self.assertNotRegex(text, bad)
+
+
+class OpsLogConfigTest(unittest.TestCase):
+    """S11 support: the limits rotate-logs applies are the reviewed ones."""
+
+    def test_journald_is_persistent_and_capped(self) -> None:
+        self.assertEqual(
+            _active("journald/10-polaris.conf"),
+            ["[Journal]", "Storage=persistent", "SystemMaxUse=500M"],
+        )
+
+    def test_polaris_logs_rotate_as_polaris_never_as_root(self) -> None:
+        lines = _active("logrotate/polaris")
+        self.assertEqual(lines[0], "/var/log/polaris/*.log {")
+        self.assertIn("su polaris polaris", lines)
+        for script in ("postrotate", "prerotate", "firstaction", "lastaction"):
+            self.assertNotIn(script, lines)
 
 
 class SquidTest(unittest.TestCase):

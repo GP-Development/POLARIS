@@ -21,7 +21,8 @@
     "0019",
     "0020",
     "0021",
-    "0022"
+    "0022",
+    "0023"
   ],
   "adrs": {
     "0001": "77eb3150bf8d72c8",
@@ -37,7 +38,8 @@
     "0011": "b1e5a9b84b8ef369",
     "0012": "916bb73520519ab5",
     "0013": "fb776fb874b1ff2e",
-    "0014": "0f79cdee26d818a7"
+    "0014": "0f79cdee26d818a7",
+    "0023": "f08e9982b399bbcb"
   },
   "docs": {
     "claude-rules": {
@@ -52,14 +54,14 @@
       "verified_against": {}
     },
     "data-flow": {
-      "fingerprint": "e2bb529426d3b419",
+      "fingerprint": "9c8b5e5916dcd45b",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-24",
-        "note": "Re-read the whole page; updated the login and polkit sentences to the owner's 2026-12-24 host report. Flows otherwise match deploy/system."
+        "note": "Re-recorded after merging main, which did not change this doc or the deploy files the ops agent flow describes. Not proven on a host."
       },
       "path": "docs/architecture/data-flow.md",
-      "reviewed_fingerprint": "e2bb529426d3b419",
+      "reviewed_fingerprint": "9c8b5e5916dcd45b",
       "verified_against": {
         "path:deploy/system/nftables/**": "f2be831dc052b5e8",
         "path:deploy/system/polkit/**": "415d1a40e3783138",
@@ -82,6 +84,20 @@
         "path:scripts/docsync.py": "1a28782d2775e506",
         "path:scripts/hooks/**": "8da1792830ee09d0",
         "path:tests/unit/test_docsync.py": "f6f3718544b820a1"
+      }
+    },
+    "ops-agent": {
+      "fingerprint": "895fd11be40d1387",
+      "last_review": {
+        "by": "claude-code",
+        "date": "2026-12-24",
+        "note": "Re-recorded after merging main, which did not change this doc, agent-ops or the sudoers file."
+      },
+      "path": "docs/ops-agent.md",
+      "reviewed_fingerprint": "895fd11be40d1387",
+      "verified_against": {
+        "path:deploy/system/agent-ops/**": "12874351b6d9b9d8",
+        "path:deploy/system/sudoers/**": "72313563b3caf699"
       }
     },
     "private-plan-template": {
@@ -118,20 +134,20 @@
       "verified_against": {}
     },
     "runbook": {
-      "fingerprint": "1d3689e3a89622e9",
+      "fingerprint": "5fd564a7f9dff34c",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-24",
-        "note": "Only change since the full read earlier this session is one step 16 sentence recording the owner's 2026-12-24 host result; deploy/system/** unchanged."
+        "note": "Re-recorded after merging main. Stale deploy/system/**: runbook and deploy files are unchanged by the merge from the version checked for steps 17 and 18. Host behaviour is not verified."
       },
       "path": "docs/runbook.md",
-      "reviewed_fingerprint": "1d3689e3a89622e9",
+      "reviewed_fingerprint": "5fd564a7f9dff34c",
       "verified_against": {
-        "path:deploy/system/**": "d3c540a192918d57"
+        "path:deploy/system/**": "549e4fae6fe52df1"
       }
     },
     "security": {
-      "fingerprint": "7651e2c1530399f1",
+      "fingerprint": "a6b052a8ad844f21",
       "last_review": {
         "by": "bootstrap",
         "date": "2026-12-02",
@@ -142,14 +158,14 @@
       "verified_against": {}
     },
     "security-controls": {
-      "fingerprint": "5b8e0a1c8ab06847",
+      "fingerprint": "d87b1beb7fe3cbe2",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-24",
-        "note": "Re-read the whole register. Added a row for the pre-commit hook git mode (100755) and its test HookExecutableTest; checked the index mode and the test. Checked no other row is changed by this work. Host claims not re-verified."
+        "note": "Re-read after merging main: the merge adds the hook mode row beside the Ops agent rows; both kept. Nothing is proven on a host."
       },
       "path": "docs/security/controls.md",
-      "reviewed_fingerprint": "5b8e0a1c8ab06847",
+      "reviewed_fingerprint": "d87b1beb7fe3cbe2",
       "verified_against": {
         "path:.claude/settings.json": "4b35b8a2de653af1",
         "path:.github/workflows/**": "e333a833e3b06615",
@@ -562,7 +578,8 @@
     "T-388",
     "T-389",
     "T-390",
-    "T-391"
+    "T-391",
+    "T-392"
   ],
   "updated": "2026-12-24",
   "version": 2

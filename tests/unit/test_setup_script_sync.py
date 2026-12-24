@@ -53,7 +53,7 @@ STEP_MARK_RE = re.compile(r"^# runbook-step: (\d+)$", re.MULTILINE)
 # (`show_manual` for commands, `show_verify` for checks): the script shows it and never
 # executes it on the host, where it would fail or, worse, mean something else.
 RUNS_ELSEWHERE = re.compile(
-    r"\bssh-keygen\b|\bscp\b|<[a-z-]+-public-key>|@example-host\b"
+    r"\bssh-keygen\b|\bscp\b|<[a-z-]+-public-key>|<retention-days>|@example-host\b"
     r"|example-host-(?:admin|ops-agent)\b"
 )
 

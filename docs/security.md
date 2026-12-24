@@ -45,6 +45,10 @@ the orchestrator to GitHub (a short-lived token held in memory), and the owner's
 shell to the host (privileged files are applied by hand, never by an agent; the ops agent
 runs only fixed verbs, S11). The one network path built so far is in the data-flow note.
 
+**The ops agent is an AI, so it is not trusted.** It reads logs, and text there can try to
+steer it. What it can do as root is a fixed list (ADR 0023). Its ordinary shell and its
+outbound network are not limited yet, so it must not be given access to any secret.
+
 **Planned, not built (roadmap amendment A1, ADR 0012 proposed).** Two more boundaries
 appear on some host profiles. A host OS that serves a local model sits outside POLARIS's
 control: only the orchestrator calls it, the agent can never reach it (S2), and what is

@@ -669,6 +669,58 @@ sudo grep -c 'TCP_TUNNEL/200 .* CONNECT platform\.claude\.com:443' /var/log/squi
 RB_VERIFY_16_1
 }
 
+# runbook-step: 17
+step_17() {
+  run_host 17 1 <<'RB_HOST_17_1'
+sudo dnf -y install logrotate
+sudo install -d -o root -g root -m 0755 /usr/local/lib/agent-ops
+sudo install -o root -g root -m 0755 "$D/agent-ops/agent-ops" /usr/local/lib/agent-ops/agent-ops
+sudo install -d -o root -g root -m 0755 /etc/systemd/journald.conf.d
+sudo install -o root -g root -m 0644 "$D/journald/10-polaris.conf" /etc/systemd/journald.conf.d/10-polaris.conf
+sudo install -o root -g root -m 0644 "$D/logrotate/polaris" /etc/logrotate.d/polaris
+sudo restorecon -Rv /usr/local/lib/agent-ops /etc/systemd/journald.conf.d /etc/logrotate.d/polaris
+sudo systemctl restart systemd-journald
+sudo journalctl --flush
+RB_HOST_17_1
+  show_manual 17 2 <<'RB_MANUAL_17_2'
+printf '%s\n' '<retention-days>' | sudo tee /etc/polaris/agent-ops.clean-jobs-days
+sudo chown root:root /etc/polaris/agent-ops.clean-jobs-days
+sudo chmod 0644 /etc/polaris/agent-ops.clean-jobs-days
+RB_MANUAL_17_2
+  run_verify 17 1 <<'RB_VERIFY_17_1'
+sudo stat -c '%a %U:%G %n' /usr/local/lib/agent-ops /usr/local/lib/agent-ops/agent-ops /etc/logrotate.d/polaris /etc/systemd/journald.conf.d/10-polaris.conf
+sudo -u ops-agent test -w /usr/local/lib/agent-ops/agent-ops; echo "agent can change it: exit $?"
+sudo /usr/local/lib/agent-ops/agent-ops deploy-status
+sudo /usr/local/lib/agent-ops/agent-ops status
+sudo /usr/local/lib/agent-ops/agent-ops nonsense 2>/dev/null; echo "unknown verb: exit $?"
+sudo logrotate -d /etc/logrotate.d/polaris >/dev/null 2>&1; echo "logrotate reads it: exit $?"
+sudo test -d /var/log/journal && echo journal-is-persistent
+sudo dnf -q '--setopt=*.gpgkey=' config-manager --dump '*' | grep '^gpgkey' | sort -u | sed 's/.*/key setting: [&]/'
+sudo ausearch -m avc -ts boot 2>&1
+RB_VERIFY_17_1
+}
+
+# runbook-step: 18
+step_18() {
+  ack_stop_and_check
+  run_host 18 1 <<'RB_HOST_18_1'
+sudo grep -n '^[#@]includedir /etc/sudoers.d' /etc/sudoers
+sudo visudo -cf "$D/sudoers/polaris-ops-agent" && sudo install -o root -g root -m 0440 "$D/sudoers/polaris-ops-agent" /etc/sudoers.d/polaris-ops-agent
+sudo restorecon -v /etc/sudoers.d/polaris-ops-agent
+RB_HOST_18_1
+  run_verify 18 1 <<'RB_VERIFY_18_1'
+sudo visudo -c
+id -nG ops-agent
+sudo stat -c '%a %U:%G %n' /etc/sudoers.d/polaris-ops-agent
+sudo -l -U ops-agent
+RB_VERIFY_18_1
+  show_verify 18 2 <<'RB_SHOWVERIFY_18_2'
+ssh -i ~/.ssh/example-host-ops-agent -o IdentitiesOnly=yes ops-agent@example-host 'sudo -n /usr/local/lib/agent-ops/agent-ops deploy-status'
+ssh -i ~/.ssh/example-host-ops-agent -o IdentitiesOnly=yes ops-agent@example-host 'sudo -n /usr/local/lib/agent-ops/agent-ops deploy-status extra' 2>&1
+ssh -i ~/.ssh/example-host-ops-agent -o IdentitiesOnly=yes ops-agent@example-host 'sudo -n /usr/bin/id' 2>&1
+RB_SHOWVERIFY_18_2
+}
+
 # ---- main ----------------------------------------------------------------------------
 
 summary() {

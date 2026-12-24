@@ -1,0 +1,184 @@
+#!/usr/bin/bash -p
+# POLARIS agent-ops: the only things the ops agent may do as root.   [privileged file]
+# Installed to /usr/local/lib/agent-ops/agent-ops (root:root 0755, in a folder only root
+# can write) by docs/runbook.md, "Host hardening (M0)", step 17. Run only through sudo,
+# by the lines in sudoers/polaris-ops-agent. Behaviour is decided in ADR 0023.
+#
+# Serves: S11 (the ops agent runs only these fixed verbs). The ops agent is an AI that
+# reads logs, and text in a log can try to steer it. This file limits what a steered or
+# mistaken agent can do as root. Without it, the agent would need broad sudo.
+#
+# Rules for anyone who changes this file:
+#  * Exactly one argument, matched literally by the `case` at the end. It is never put
+#    into a command, expanded or printed.
+#  * Every program is called by its absolute path. `-p` makes bash ignore BASH_ENV and
+#    functions inherited from the caller.
+#  * No pager, editor or shell is ever started: a pager run as root can give a root shell.
+#  * No setting that a caller can override, and no hook for tests.
+set -euo pipefail
+# -p stops bash reading these; unset them so no child process reads them either.
+unset BASH_ENV ENV
+export PATH=/usr/sbin:/usr/bin
+export LC_ALL=C
+export SYSTEMD_PAGER=cat PAGER=cat SYSTEMD_PAGERSECURE=1
+umask 027
+
+readonly ROOT_UID=0
+readonly JOBS_DIR=/srv/polaris/jobs
+# Both files sit in /etc/polaris (root:polaris 0750), where only root can create them.
+readonly PERMIT=/etc/polaris/agent-ops.permit-security-updates
+readonly RETENTION=/etc/polaris/agent-ops.clean-jobs-days
+# The job-id pattern of the polkit rule (ADR 0010).
+readonly JOB_ID='^[a-z0-9][a-z0-9-]{0,63}$'
+# Gives up root for one command.
+readonly AS_POLARIS=(/usr/bin/setpriv --reuid=polaris --regid=polaris --init-groups --no-new-privs --)
+readonly DISK_PATHS=(
+  /home
+  /srv/polaris/mirrors
+  /srv/polaris/jobs
+  /var/log
+  /var/log/journal
+  /var/lib/pgsql
+  /var/lib/claude-svc
+  /var/spool/squid
+  /var/cache/dnf
+)
+
+refuse() {
+  local message=$1
+  printf 'agent-ops: %s\n' "$message" >&2
+  exit 1
+}
+
+usage() {
+  printf 'usage: agent-ops <verb>, one of: status restart-polaris restart-proxy restart-postgres rotate-logs clean-jobs security-updates disk-report deploy-status\n' >&2
+  exit 64
+}
+
+# Fails closed: if systemd cannot be asked, a job counts as active.
+require_idle() {
+  local active
+  active=$(/usr/bin/systemctl --no-pager list-units --no-legend --plain --state=active,activating,deactivating,reloading 'polaris-job@*') ||
+    refuse "cannot check for running jobs, so one is assumed; nothing was changed"
+  [[ -z $active ]] || refuse "a job is active; nothing was changed"
+}
+
+# True only for a real file (not a link), owned by root, that group and others cannot write.
+root_file_ok() {
+  local file=$1 meta
+  [[ -f $file && ! -L $file ]] || return 1
+  meta=$(/usr/bin/stat -c '%u %a' -- "$file") || return 1
+  [[ ${meta%% *} == "$ROOT_UID" ]] || return 1
+  (((8#${meta##* } & 8#022) == 0))
+}
+
+do_status() {
+  # `show`, not `status`: `status` prints journal lines.
+  /usr/bin/systemctl --no-pager show --property=Id,LoadState,ActiveState polaris.service squid.service postgresql.service
+  /usr/bin/df -h -- / /var /home /srv
+  /usr/bin/free -h
+}
+
+do_restart_polaris() {
+  local state
+  state=$(/usr/bin/systemctl --no-pager show --property=LoadState --value polaris.service) ||
+    refuse "cannot ask systemd about polaris.service"
+  [[ $state == loaded ]] || refuse "polaris.service is not installed (it arrives in M2)"
+  require_idle
+  /usr/bin/systemctl --no-pager restart polaris.service
+}
+
+do_restart_proxy() {
+  require_idle
+  /usr/bin/systemctl --no-pager restart squid.service
+}
+
+do_restart_postgres() {
+  require_idle
+  /usr/bin/systemctl --no-pager restart postgresql.service
+}
+
+# No `logrotate -f`: forced rotation, run again and again, would push out every old log.
+do_rotate_logs() {
+  /usr/bin/journalctl --no-pager --rotate
+  /usr/bin/journalctl --no-pager --vacuum-size=500M
+  /usr/sbin/logrotate /etc/logrotate.d/polaris
+}
+
+# Deletes as `polaris`, never as root: `polaris` may write under /srv/polaris, so a link
+# swapped in there must not get root's reach. Prints counts, never names.
+do_clean_jobs() {
+  require_idle
+  local lines list name deleted=0 failed=0
+  root_file_ok "$RETENTION" || refuse "no usable retention file; nothing was deleted"
+  mapfile -t lines <"$RETENTION"
+  [[ ${#lines[@]} -eq 1 && ${lines[0]} =~ ^[1-9][0-9]{0,3}$ ]] ||
+    refuse "the retention file must hold one number of days; nothing was deleted"
+  ((lines[0] <= 3650)) || refuse "the retention number is over 3650; nothing was deleted"
+
+  # Enter the folder once and check where we are, so a later swap cannot redirect us.
+  [[ -d $JOBS_DIR && ! -L $JOBS_DIR ]] || refuse "the jobs folder is missing or is a link"
+  cd -P -- "$JOBS_DIR" || refuse "cannot enter the jobs folder"
+  [[ $(pwd -P) == "$JOBS_DIR" ]] || refuse "the jobs folder is not where it should be"
+
+  # -regex keeps odd names (a newline, say) out of the list before it is split into lines.
+  list=$("${AS_POLARIS[@]}" /usr/bin/find . -mindepth 1 -maxdepth 1 -type d -regextype posix-extended -regex '\./[a-z0-9][a-z0-9-]{0,63}' -mmin "+$((lines[0] * 1440))" -printf '%f\n') ||
+    refuse "cannot list the jobs folder; nothing was deleted"
+  while IFS= read -r name; do
+    [[ $name =~ $JOB_ID ]] || continue
+    if "${AS_POLARIS[@]}" /usr/bin/rm -rf --one-file-system -- "./$name" 2>/dev/null; then
+      ((++deleted))
+    else
+      ((++failed))
+    fi
+  done <<<"$list"
+  printf 'clean-jobs: deleted %d, failed %d\n' "$deleted" "$failed"
+  ((failed == 0))
+}
+
+# Needs a permit that only the owner (root) can create. One permit, one run (ADR 0023).
+do_security_updates() {
+  require_idle
+  local made now
+  root_file_ok "$PERMIT" || refuse "no permit: the owner must create it first (runbook step 17)"
+  made=$(/usr/bin/stat -c %Y -- "$PERMIT") || refuse "cannot read the permit's age"
+  now=$(/usr/bin/date +%s)
+  ((now - made >= 0 && now - made < 3600)) || refuse "the permit is older than 60 minutes"
+  /usr/bin/rm -f -- "$PERMIT" || refuse "cannot remove the permit; nothing was installed"
+  # Its own unit, so a dropped SSH session cannot cut dnf off. An empty gpgkey setting is
+  # meant to stop `-y` from trusting a new signing key (not yet proven on a host).
+  /usr/bin/systemd-run --unit=agent-ops-security-updates --collect --wait --quiet -- /usr/bin/dnf -y --security '--setopt=*.gpgkey=' upgrade ||
+    refuse "the update did not finish; the owner should read journalctl -u agent-ops-security-updates"
+  printf 'security-updates: finished. The owner now runs the Verify commands of runbook steps 7 to 14, 17 and 18.\n'
+}
+
+do_disk_report() {
+  local path
+  for path in "${DISK_PATHS[@]}"; do
+    if [[ -d $path && ! -L $path ]]; then
+      /usr/bin/du -shx -- "$path" 2>/dev/null || printf 'error\t%s\n' "$path"
+    else
+      printf 'absent\t%s\n' "$path"
+    fi
+  done
+}
+
+do_deploy_status() {
+  printf 'deployed commit: not built yet (M2)\n'
+  printf 'last deploy result: not built yet (M2)\n'
+  printf 'deploy.hold: not built yet (M2)\n'
+}
+
+(($# == 1)) || usage
+case "$1" in
+  status) do_status ;;
+  restart-polaris) do_restart_polaris ;;
+  restart-proxy) do_restart_proxy ;;
+  restart-postgres) do_restart_postgres ;;
+  rotate-logs) do_rotate_logs ;;
+  clean-jobs) do_clean_jobs ;;
+  security-updates) do_security_updates ;;
+  disk-report) do_disk_report ;;
+  deploy-status) do_deploy_status ;;
+  *) usage ;;
+esac

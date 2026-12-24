@@ -84,6 +84,25 @@ Trust boundary: the job and everything it writes are untrusted. Unix permissions
 job folder (set by M1's executor, ADR 0002) still decide whether `claude-svc` may write
 there; the unit only makes the mount writable. Known gaps are in ADR 0009.
 
+### Ops agent commands (S11)
+
+The ops agent, an AI, logs in as `ops-agent` over SSH. It sends the owner a message (what,
+why, commands, undo: `docs/ops-agent.md`). To act as root it runs
+`sudo /usr/local/lib/agent-ops/agent-ops <verb>`. `sudo` checks the exact line, then the
+script runs its fixed commands (ADR 0023). Built and tested in the repo; not yet installed
+or proven on a host.
+
+| What crosses | Direction | Limit |
+| --- | --- | --- |
+| One verb | `ops-agent` to root | Nine exact lines in `sudoers/polaris-ops-agent`; nothing else is read from the caller. |
+| Update permit | Owner to the script, a file in `/etc/polaris` | Only root can create it. One run, 60 minutes. |
+| Unit states, sizes, counts | Root to `ops-agent` | No log lines and no names found on disk from `status`, `disk-report` or `clean-jobs`. |
+| Anything else | `ops-agent` to the network | **Not limited.** Its shell and outbound traffic are open (ADR 0023). |
+
+If the process dies: a restart or a log rotation can be run again. `clean-jobs` may leave
+some folders, and the next run takes them. `security-updates` runs as its own unit, so it
+continues if the SSH session drops; its permit is already used.
+
 ## Flows planned
 
 Not built yet, so not described here. They arrive with the roadmap steps that build them
