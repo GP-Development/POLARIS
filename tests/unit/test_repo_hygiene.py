@@ -26,7 +26,15 @@ REPO = Path(__file__).resolve().parents[2]
 
 # Backticked tokens that look like repo paths. Placeholders (<x>, NNNN, *) are skipped
 # because they name a pattern, not a file.
-CITED_ROOTS = ("docs/", "scripts/", "tests/", "deploy/", ".claude/", ".github/")
+CITED_ROOTS = (
+    "docs/",
+    "scripts/",
+    "tests/",
+    "deploy/",
+    "templates/",
+    ".claude/",
+    ".github/",
+)
 CITED_FILES = ("CLAUDE.md", "config.example.toml")
 
 # Paths the docs cite on purpose before they exist. Each needs a reason. An entry whose

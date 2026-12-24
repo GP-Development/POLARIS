@@ -22,7 +22,8 @@
     "0020",
     "0021",
     "0022",
-    "0023"
+    "0023",
+    "0024"
   ],
   "adrs": {
     "0001": "77eb3150bf8d72c8",
@@ -39,7 +40,8 @@
     "0012": "916bb73520519ab5",
     "0013": "fb776fb874b1ff2e",
     "0014": "0f79cdee26d818a7",
-    "0023": "f08e9982b399bbcb"
+    "0023": "f08e9982b399bbcb",
+    "0024": "55ac2c7dd9b03baf"
   },
   "docs": {
     "claude-rules": {
@@ -158,14 +160,14 @@
       "verified_against": {}
     },
     "security-controls": {
-      "fingerprint": "d0b9e69373007cf7",
+      "fingerprint": "8fc4a4e4a2295509",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-24",
-        "note": "Re-read the whole register. Updated the Ops agent section with the owner's reported step 17 and 18 results; host claims rest on that report. S11 exit test not run."
+        "note": "Re-read the whole register for T-060. Added the advisory CODEOWNERS template row (checked against templates/managed-repo/CODEOWNERS and its test, ADR 0024). Corrected the human-merge row against the protect-main ruleset read from the GitHub API. No other row changed or re-verified on a host."
       },
       "path": "docs/security/controls.md",
-      "reviewed_fingerprint": "d0b9e69373007cf7",
+      "reviewed_fingerprint": "8fc4a4e4a2295509",
       "verified_against": {
         "path:.claude/settings.json": "4b35b8a2de653af1",
         "path:.github/workflows/**": "e333a833e3b06615",

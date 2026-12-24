@@ -1,0 +1,28 @@
+# CODEOWNERS template for a repository managed by POLARIS (S6).
+#
+# Install as .github/CODEOWNERS and replace @example-owner with the owner's GitHub handle.
+#
+# This file only ASKS for review. It blocks nothing until a ruleset on the default branch
+# has "Require review from Code Owners" turned on. Turn that on only when pull requests
+# are opened by someone other than the owner (the POLARIS GitHub App), because an author
+# cannot approve their own pull request.
+#
+# The last matching line wins, so add your own rules ABOVE this block, never below it.
+
+# CI workflows, and this file itself.
+/.github/            @example-owner
+
+# The tests and benchmarks the work is judged against.
+/tests/acceptance/   @example-owner
+/benchmarks/         @example-owner
+
+# Instructions, settings and tool connections that steer the agent. The two names without
+# a leading slash match at any depth.
+CLAUDE.md            @example-owner
+/docs/polaris/       @example-owner
+.claude/             @example-owner
+/.mcp.json           @example-owner
+
+# What the secret scan is allowed to ignore.
+/.gitleaks.toml      @example-owner
+/.gitleaksignore     @example-owner

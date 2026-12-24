@@ -1,7 +1,7 @@
 ---
 id: T-060
 title: "Write the CODEOWNERS template for managed repos"
-status: not_started
+status: in_review
 priority: P0
 produces: [templates/managed-repo/CODEOWNERS, tests/unit/test_managed_repo_templates.py, docs/security/controls.md]
 blocked_by: [T-029]
@@ -47,3 +47,4 @@ The file goes into each managed repo, which only the owner configures; on GitHub
   - The controls row says the control is advisory until a ruleset requires code owner review.
   - Require code owner review in a managed repo only once its PRs are opened by the POLARIS GitHub App: an author cannot approve their own PR.
   - Before POLARIS itself becomes a managed repo (M7), decide how its CODEOWNERS names the owner without breaking S12.
+- Owner decision 2026-12-24 (at plan approval): use `.claude/` (any depth) instead of `/.claude/`, and add `/.mcp.json` (ADR 0024).

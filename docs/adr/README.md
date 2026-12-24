@@ -40,3 +40,4 @@ One file per decision. An accepted record is never edited: to reverse it, write 
 | [0021](0021-defer-routine-backups.md) | Defer the backup bucket and age key until backups are built | proposed | 2026-12-24 |
 | [0022](0022-claude-login-method.md) | Log claude-svc in with claude auth login | proposed | 2026-12-24 |
 | [0023](0023-agent-ops-verbs.md) | Agent-ops verbs | accepted | 2026-12-24 |
+| [0024](0024-codeowners-template-paths.md) | Protected paths in the managed-repo CODEOWNERS template | accepted | 2026-12-24 |
