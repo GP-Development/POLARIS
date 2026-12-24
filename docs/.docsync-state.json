@@ -112,16 +112,16 @@
       "verified_against": {}
     },
     "runbook": {
-      "fingerprint": "5a2beb31b8217dc5",
+      "fingerprint": "5c239309af92581a",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-24",
-        "note": "Checked deploy/system/** change (tmpfiles.d/squid.conf, logrotate/squid, squid.conf, setup-host.sh stop_for_restart and --from): re-read script section, step 8 commands, Verify, Expected output, recovery, Undo and Final check; script matches runbook byte for byte by test. Not run on a host."
+        "note": "Checked deploy/system/** change (setup-host.sh: empty step numbers refused, reboot line, --from note): re-read the script section against parse_args, stop_for_restart, run_verify and summary; command and Verify blocks unchanged. Not run on a host."
       },
       "path": "docs/runbook.md",
-      "reviewed_fingerprint": "5a2beb31b8217dc5",
+      "reviewed_fingerprint": "5c239309af92581a",
       "verified_against": {
-        "path:deploy/system/**": "88875ea352e5c179"
+        "path:deploy/system/**": "f4a040b092c72f22"
       }
     },
     "security": {

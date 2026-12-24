@@ -51,12 +51,12 @@ parse_args() {
       --dry-run) dry=1 ;;
       --verify) verify=1 ;;
       --only)
-        [ $# -ge 2 ] || die "--only needs a step number" 2
+        [ -n "${2-}" ] || die "--only needs a step number" 2
         ONLY=$2
         shift
         ;;
       --from)
-        [ $# -ge 2 ] || die "--from needs a step number" 2
+        [ -n "${2-}" ] || die "--from needs a step number" 2
         FROM=$2
         shift
         ;;
@@ -233,10 +233,13 @@ ack_stop_and_check() {
 stop_for_restart() {
   if [ "$MODE" != interactive ]; then return 0; fi
   say ""
-  say "Step $1 is checked after a restart. Restart this host now, log in again, then run:"
+  say "Step $1 is checked after a restart. Restart this host now:"
+  say "  sudo systemctl reboot"
+  say "Log in again, then run:"
   say "  bash \"\$HOME/polaris-deploy/system/bootstrap/setup-host.sh\" --verify --only $1"
-  say "When it matches Expected output in docs/runbook.md, carry on with:"
+  say "Compare it with Expected output in docs/runbook.md yourself. When it matches, carry on:"
   say "  bash \"\$HOME/polaris-deploy/system/bootstrap/setup-host.sh\" --from $(($1 + 1))"
+  say "(--from $(($1 + 1)) does not check step $1 for you.)"
   if [ "$FAILED" -ne 0 ]; then
     say "A command block failed: read the output above first."
     exit 1
@@ -572,6 +575,9 @@ RB_VERIFY_14_2
 
 summary() {
   printf '\n'
+  if [ -n "$FROM" ]; then
+    say "Steps before $FROM were not run or checked by this run."
+  fi
   if [ "$MODE" = dry ]; then
     say "Dry run finished: nothing was run."
   elif [ "$FAILED" -ne 0 ]; then

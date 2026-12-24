@@ -321,6 +321,25 @@ class ScriptBehaviourTest(unittest.TestCase):
             self.assertNotIn("=== Step 2 ", done.stdout)
             self.assertFalse(marker.exists())
 
+    def test_from_says_the_earlier_steps_were_not_checked(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            done, _ = _run(["--dry-run", "--from", "9"], Path(tmp))
+            self.assertIn("Steps before 9 were not run or checked", done.stdout)
+        with tempfile.TemporaryDirectory() as tmp:
+            done, _ = _run(["--dry-run"], Path(tmp))
+            self.assertNotIn("were not run or checked", done.stdout)
+
+    def test_from_does_not_skip_the_guards(self) -> None:
+        for args in (["--from", "9"], ["--verify", "--from", "9"]):
+            with self.subTest(args=args), tempfile.TemporaryDirectory() as tmp:
+                done, marker = _run(args, Path(tmp))
+                self.assertNotEqual(done.returncode, 0)
+                self.assertFalse(marker.exists(), "no privileged command may run")
+
+    def test_the_runbook_describes_from_and_the_stop(self) -> None:
+        for needed in ("--from N", "--verify --only 8", "--from 9"):
+            self.assertIn(needed, RUNBOOK_TEXT)
+
     def test_the_squid_step_stops_for_a_restart_before_its_check(self) -> None:
         body = _step_bodies()[8]
         self.assertLess(body.index("run_host 8 1"), body.index("stop_for_restart 8"))
@@ -351,8 +370,12 @@ class ScriptBehaviourTest(unittest.TestCase):
                 self.assertEqual(done.returncode, code, done.stderr)
                 self.assertEqual("carried-on" in done.stdout, carried_on)
                 if mode == "interactive":
-                    self.assertIn("--verify --only 8", done.stdout)
-                    self.assertIn("--from 9", done.stdout)
+                    reboot = done.stdout.index("sudo systemctl reboot")
+                    verify = done.stdout.index("--verify --only 8")
+                    carry_on = done.stdout.index("--from 9")
+                    self.assertLess(reboot, verify)
+                    self.assertLess(verify, carry_on)
+                    self.assertIn("does not check step 8", done.stdout)
 
     def test_unknown_arguments_and_unknown_steps_are_refused(self) -> None:
         for args in (
@@ -364,6 +387,9 @@ class ScriptBehaviourTest(unittest.TestCase):
             ["--from", "x"],
             ["--dry-run", "--from", "99"],
             ["--dry-run", "--from", "9", "--only", "8"],
+            # An unset shell variable must not quietly mean "every step".
+            ["--dry-run", "--from", ""],
+            ["--dry-run", "--only", ""],
         ):
             with self.subTest(args=args), tempfile.TemporaryDirectory() as tmp:
                 done, marker = _run(args, Path(tmp))

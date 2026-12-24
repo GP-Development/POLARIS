@@ -172,8 +172,14 @@ What it does, and what it refuses:
 - `--dry-run` prints every block and runs nothing, on any machine. `--verify` runs only the
   Verify blocks (the Final check below; step 1's check only passes on a clean host).
   `--only N` works on step N only. `--from N` works on step N and every step after it.
-- After step 8's commands it asks you to restart the host and stops. After the restart,
-  run `--verify --only 8`, and when it matches, carry on with `--from 9`.
+- After step 8's commands it asks you to restart the host (`sudo systemctl reboot`) and
+  stops. After the restart, run `--verify --only 8`, compare the output with **Expected
+  output** yourself (`--verify` does not ask), and carry on with `--from 9`.
+- `--from N` keeps the same checks, prompts and STOP AND CHECK confirmations. It does not
+  run or check any earlier step, so it never counts one as passed.
+- Known gap (T-387): a check stops at the first command that exits non-zero, even when
+  that is the expected result. Run the Verify blocks of steps 4, 7, 10 and 14 by hand, and
+  step 11's too if it ends before the `sudo -l` output.
 
 Run the dry run before you trust the script, and run it for real first on a host you can
 restore from the step 1 snapshot. Whether a real run works on the host is not proven by
