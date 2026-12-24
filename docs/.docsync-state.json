@@ -18,7 +18,8 @@
     "0016",
     "0017",
     "0018",
-    "0019"
+    "0019",
+    "0020"
   ],
   "adrs": {
     "0001": "77eb3150bf8d72c8",
@@ -115,16 +116,16 @@
       "verified_against": {}
     },
     "runbook": {
-      "fingerprint": "d6a1ec8ec3b809d1",
+      "fingerprint": "249819c315fb6016",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-24",
-        "note": "Checked deploy/system/**: the only change is bootstrap/setup-host.sh step 14 (install polkit without weak deps, start it, is-active check, journal read after check A). Re-read step 14 and compared it with the script; the sync test passes. The polkit rule and other deploy files are unchanged. Not run on a host."
+        "note": "Checked deploy/system/**: adds claude-code/claude-code.repo and step 15 in bootstrap/setup-host.sh. Re-read Before you start (copy and checksum cover the new folder), step 4 (dnf upgrade skips the disabled repo), the script section, step 15, Final check and Not in this step; updated the intro. Other deploy files unchanged. Step 15 not run on a host."
       },
       "path": "docs/runbook.md",
-      "reviewed_fingerprint": "d6a1ec8ec3b809d1",
+      "reviewed_fingerprint": "249819c315fb6016",
       "verified_against": {
-        "path:deploy/system/**": "3c1e03b7874e9db4"
+        "path:deploy/system/**": "aadb175fa6951570"
       }
     },
     "security": {
@@ -139,7 +140,7 @@
       "verified_against": {}
     },
     "security-controls": {
-      "fingerprint": "a79d32e397a32e27",
+      "fingerprint": "630c97b1e7ed491b",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-19",

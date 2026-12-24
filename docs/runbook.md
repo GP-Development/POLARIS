@@ -17,7 +17,8 @@ the commands. Sections are added as the build steps land.
 
 This section covers the Stage P host checks and the first part of M0 in
 `docs/plan/roadmap.md`: users, folders, SSH, firewall, automatic-update policy,
-PostgreSQL, the egress proxy, the egress firewall rule and the job sandbox unit. It works
+PostgreSQL, the egress proxy, the egress firewall rule, the job sandbox unit and the
+pinned Claude Code install. It works
 on any provider. It contains nothing about one provider.
 
 You do every step yourself, as **admin**, over SSH. An agent never holds a sudo shell on
@@ -1491,10 +1492,98 @@ After the rule is removed, `polaris` can no longer start or stop any unit. Leave
 installed: other software on the host may now use it. The `rmdir` only
 removes an empty folder and only matters if you ran check B.
 
+### Step 15 — Install Claude Code from its signed package repository, pinned
+
+**What and why**
+
+Claude Code is the program each agent job will run. This step installs it from
+Anthropic's package repository for RHEL-compatible hosts (ADR 0020). The repository file
+says `enabled=0`, and that is the **pin**: a routine `sudo dnf upgrade` does not see the
+repository, so the agent changes only when you ask for it by name. Package installs do not
+update themselves.
+
+Before anything is installed as root, the step downloads the signing key, and continues
+only if the file holds exactly one key with the fingerprint Anthropic documents. Without
+this, whoever could swap the key could make their own package install as root. The key is
+then kept as a local file, so it cannot change later without you.
+
+The program lands in a folder only root can write, so the agent account cannot rewrite
+itself. You download as admin. The proxy's allowlist does not change, so agents gain no
+new host (invariant S2). What this does not protect against: a bad release signed with the
+real key. That is why you choose when to update.
+
+Run this after step 4. Claude Code is not free software: your use of it is under
+Anthropic's terms. If you copied `deploy/system` to the host before this step existed, run
+the copy block from "Before you start" again so the new file arrives and its checksum is
+checked.
+
+**Commands (run as admin)**
+
+```bash
+T="$(mktemp -d)"
+curl --fail --silent --show-error --proto '=https' --tlsv1.2 -o "$T/claude-code.asc" https://downloads.claude.ai/keys/claude-code.asc
+KEYS="$(gpg --homedir "$T" --show-keys --with-colons "$T/claude-code.asc")"
+if test "$(printf '%s\n' "$KEYS" | grep -c '^pub:')" = 1 &&
+  test "$(printf '%s\n' "$KEYS" | awk -F: '$1 == "fpr" { print $10; exit }')" = 31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE &&
+  sudo install -o root -g root -m 0644 "$T/claude-code.asc" /etc/pki/rpm-gpg/RPM-GPG-KEY-claude-code &&
+  sudo install -o root -g root -m 0644 "$D/claude-code/claude-code.repo" /etc/yum.repos.d/claude-code.repo &&
+  sudo restorecon -v /etc/pki/rpm-gpg/RPM-GPG-KEY-claude-code /etc/yum.repos.d/claude-code.repo &&
+  sudo dnf -y --enablerepo=claude-code --setopt=install_weak_deps=False install claude-code; then
+  echo 'Claude Code is installed.'; rm -rf "$T"
+else
+  echo 'STOP: step 15 did not finish. Read the lines above. A key check that fails installs nothing.'
+  rm -rf "$T"; false
+fi
+```
+
+**Verify**
+
+```bash
+rpm -q claude-code
+claude --version
+grep '^enabled=' /etc/yum.repos.d/claude-code.repo
+dnf -q repolist --disabled | grep -c '^claude-code '
+stat -c '%a %U:%G %n' "$(readlink -f "$(command -v claude)")"
+sudo -u claude-svc test -w "$(command -v claude)"; echo "agent can change it: exit $?"
+```
+
+**Expected output**
+
+```text
+claude-code-<version>.<arch>
+<version> (Claude Code)
+enabled=0
+1
+755 root:root /usr/bin/claude
+agent can change it: exit 1
+```
+
+Reading it: write down the version, it is your pinned one. `1` means the
+repository is on the disabled list, so routine updates leave it alone. The last line must
+not be `0`. The mode and path are what a standard package install gives; they have not
+been seen on a host by the author. If yours differ, stop and read them.
+
+**Updating Claude Code**
+
+Only when you decide to, and only when no job is running
+(`systemctl list-units --no-legend 'polaris-job@*'` prints nothing). Run
+`sudo dnf --enablerepo=claude-code upgrade claude-code`, read the version it offers before
+you say yes, then run this step's Verify again and write down the new version.
+
+**Undo**
+
+```bash
+sudo dnf -y remove claude-code
+sudo rm /etc/yum.repos.d/claude-code.repo /etc/pki/rpm-gpg/RPM-GPG-KEY-claude-code
+sudo rpm -e --allmatches gpg-pubkey-1a7ecace
+```
+
+The last line makes rpm forget the signing key.
+
 ### Final check
 
 Run each step's Verify again, in order, and compare with its Expected output. Do this
-once after step 14, and again after every future `dnf upgrade` (steps 7 to 14 first,
+once after step 15, and again after every future `dnf upgrade` (steps 7 to 14 first,
 because those packages can change the cage), and after any reboot. Check once a month
 that your snapshot still exists and that you know how to restore it.
 
@@ -1521,5 +1610,4 @@ These belong to later steps. Each points to its line in `docs/plan/roadmap.md`:
 | One-time `claude setup-token` login as `claude-svc` | M0, "Egress proxy and job unit", fifth item |
 | `CODEOWNERS`, `policy.yml`, `gitleaks`, `merge_mode` (in each managed repo) | M0, "GitHub and repo controls" |
 | The M0 exit test `tests/invariants/m0.sh` | M0, "Exit test" |
-| Claude Code pinned and updated by the owner | M0, "Host and users", second item |
 | Provider work: instance creation, cloud firewall, IAM, backup bucket policy | Your private plan |
