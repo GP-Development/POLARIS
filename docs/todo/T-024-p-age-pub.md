@@ -5,7 +5,7 @@ status: not_started
 priority: P0
 produces: []
 blocked_by: [T-023]
-updated: 2026-12-02
+updated: 2026-12-24
 roadmap: "Stage P — Prepare (no code)"
 ---
 
@@ -31,3 +31,4 @@ Claude Code must not do this step. It may only explain it or update docs afterwa
 ## Notes
 
 - Roadmap line covered: only the public key goes on the host.
+- 2026-12-24: deferred by the owner with the backup bucket (ADR 0021). Needed before the M2 backup work (T-174).

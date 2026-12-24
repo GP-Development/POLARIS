@@ -15,7 +15,7 @@ generated_by: scripts/docsync.py
 
 The work tracker. One file per item under `docs/todo/`; edit the item, never this page. Create items with `python3 scripts/docsync.py new-todo <slug> --title "..." --priority P2`. Ids are permanent: a bad idea becomes `dropped` with a `## Why dropped`, never a deletion. Each item points at a section of the reference plan (`docs/plan/roadmap.md`) or says `none`.
 
-not_started: 351 · in_progress: 2 · blocked: 0 · in_review: 22 · done: 15 · dropped: 0
+not_started: 348 · in_progress: 2 · blocked: 0 · in_review: 20 · done: 20 · dropped: 0
 
 Last update: 2026-12-24
 
@@ -26,10 +26,10 @@ Last update: 2026-12-24
 | [T-003](T-003-lock.md) | Export a hash-pinned lockfile and require hashes on install | not_started | P0 | 2026-12-02 | Build approach |
 | [T-004](T-004-pgtest.md) | Add a throwaway PostgreSQL harness for tests | not_started | P0 | 2026-12-02 | Build approach |
 | [T-005](T-005-cijob.md) | Run ruff, mypy, gitleaks and pip-audit in CI | not_started | P0 | 2026-12-02 | Build approach |
-| [T-006](T-006-p-snap-doc.md) | Write the runbook step for the clean-boot snapshot | in_review | P0 | 2026-12-02 | Stage P — Prepare (no code) |
-| [T-007](T-007-p-snap.md) | Take the clean-boot snapshot of the host | not_started | P0 | 2026-12-02 | Stage P — Prepare (no code) |
-| [T-008](T-008-p-cg-doc.md) | Write the runbook step that checks cgroup v2 | in_review | P0 | 2026-12-02 | Stage P — Prepare (no code) |
-| [T-009](T-009-p-cg.md) | Confirm the host runs cgroup v2 | not_started | P0 | 2026-12-02 | Stage P — Prepare (no code) |
+| [T-006](T-006-p-snap-doc.md) | Write the runbook step for the clean-boot snapshot | done | P0 | 2026-12-24 | Stage P — Prepare (no code) |
+| [T-007](T-007-p-snap.md) | Take the clean-boot snapshot of the host | done | P0 | 2026-12-24 | Stage P — Prepare (no code) |
+| [T-008](T-008-p-cg-doc.md) | Write the runbook step that checks cgroup v2 | done | P0 | 2026-12-24 | Stage P — Prepare (no code) |
+| [T-009](T-009-p-cg.md) | Confirm the host runs cgroup v2 | done | P0 | 2026-12-24 | Stage P — Prepare (no code) |
 | [T-010](T-010-p-app.md) | Register the GitHub App with the exact permission set | done | P0 | 2026-12-03 | Stage P — Prepare (no code) |
 | [T-011](T-011-p-app-install.md) | Install the GitHub App on managed repos only | done | P0 | 2026-12-03 | Stage P — Prepare (no code) |
 | [T-012](T-012-p-app-key.md) | Put the GitHub App private key in the password manager only | done | P0 | 2026-12-03 | Stage P — Prepare (no code) |
@@ -42,13 +42,13 @@ Last update: 2026-12-24
 | [T-020](T-020-p-bucket.md) | Create the backup object-storage bucket | not_started | P0 | 2026-12-24 | Stage P — Prepare (no code) |
 | [T-021](T-021-p-bucket-life.md) | Add the 14-daily and 8-weekly lifecycle rule to the backup bucket | not_started | P0 | 2026-12-24 | Stage P — Prepare (no code) |
 | [T-022](T-022-p-bucket-policy.md) | Give the host a create-only policy on the backup bucket | not_started | P0 | 2026-12-24 | Stage P — Prepare (no code) |
-| [T-023](T-023-p-age.md) | Generate the age keypair off the host | not_started | P0 | 2026-12-02 | Stage P — Prepare (no code) |
-| [T-024](T-024-p-age-pub.md) | Place only the age public key on the host | not_started | P0 | 2026-12-02 | Stage P — Prepare (no code) |
+| [T-023](T-023-p-age.md) | Generate the age keypair off the host | not_started | P0 | 2026-12-24 | Stage P — Prepare (no code) |
+| [T-024](T-024-p-age-pub.md) | Place only the age public key on the host | not_started | P0 | 2026-12-24 | Stage P — Prepare (no code) |
 | [T-025](T-025-p-passkey.md) | Turn on passkey or hardware-key sign-in for the owner's GitHub account | done | P0 | 2026-12-24 | Stage P — Prepare (no code) |
 | [T-026](T-026-p-actions-limit.md) | Set the GitHub account's Actions spending limit to $0 | done | P0 | 2026-12-24 | Stage P — Prepare (no code) |
 | [T-027](T-027-p-denylist.md) | Create the local identity denylist outside the repo | done | P0 | 2026-12-24 | Stage P — Prepare (no code) |
 | [T-028](T-028-p-hookspath.md) | Point git at the repo hooks in the owner's clone | done | P0 | 2026-12-24 | Stage P — Prepare (no code) |
-| [T-029](T-029-p-done.md) | Sign off Stage P: every credential exists with the narrowest scope | not_started | P0 | 2026-12-24 | Stage P — Prepare (no code) |
+| [T-029](T-029-p-done.md) | Sign off Stage P: every credential exists with the narrowest scope | done | P0 | 2026-12-24 | Stage P — Prepare (no code) |
 | [T-030](T-030-m0-ssh-files.md) | Review the sshd hardening files and runbook steps | in_review | P0 | 2026-12-02 | M0 — Hardening / Host and users |
 | [T-031](T-031-m0-ssh-apply.md) | Apply the sshd hardening on the host | not_started | P0 | 2026-12-02 | M0 — Hardening / Host and users |
 | [T-032](T-032-m0-fw-files.md) | Review the host firewall runbook step | in_review | P0 | 2026-12-02 | M0 — Hardening / Host and users |

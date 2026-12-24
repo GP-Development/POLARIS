@@ -37,4 +37,4 @@ One file per decision. An accepted record is never edited: to reverse it, write 
 | [0018](0018-polkit-check-as-root.md) | Runbook Check A asks polkit as root about a polaris process | proposed | 2026-12-24 |
 | [0019](0019-polkit-package.md) | Step 14 installs polkit and starts it | proposed | 2026-12-24 |
 | [0020](0020-claude-code-install.md) | Install Claude Code from the signed package repo, disabled by default | proposed | 2026-12-24 |
-| [0021](0021-defer-routine-backups.md) | Defer the backup bucket until backups are built | proposed | 2026-12-24 |
+| [0021](0021-defer-routine-backups.md) | Defer the backup bucket and age key until backups are built | proposed | 2026-12-24 |
