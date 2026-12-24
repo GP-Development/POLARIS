@@ -1,0 +1,18 @@
+; POLARIS SELinux policy module: let Squid enter its own domain.   [privileged file]
+; Installed with "semodule -i" by docs/runbook.md, "Host hardening (M0)", step 8.
+;
+; Serves: S2 (the agent reaches only allowlisted hosts). What it protects: the host,
+; from a proxy that is attacked through a crafted request. SELinux confines Squid in the
+; squid_t domain. The Squid service drop-in sets NoNewPrivileges=yes, and under that
+; setting SELinux refuses to move a process to another domain unless policy says so.
+; Without this rule Squid stays in systemd's domain (init_t), cannot create its PID file
+; and does not start.
+;
+; The rule allows one thing: a process in init_t may move to squid_t although
+; no-new-privileges is set. It gives Squid no new right, turns no domain permissive and
+; leaves SELinux Enforcing. It applies to the whole host, not to one unit: any init_t
+; service with NoNewPrivileges that starts Squid's program would enter squid_t too.
+;
+; Add nothing here from audit2allow. A new denial gets its own decision (ADR 0015), and
+; tests/unit/test_host_config_static.py fails if this file holds any other rule.
+(allow init_t squid_t (process2 (nnp_transition)))

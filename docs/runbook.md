@@ -642,11 +642,22 @@ This protects your code and secrets from an agent that is tricked or compromised
 cannot send them to any other server. Without it, the agent could post data anywhere.
 The nftables rule in step 10 is the second wall for an agent that ignores the proxy.
 
+This step also installs a very small SELinux policy module,
+`selinux/polaris_squid_nnp.cil` (ADR 0015). SELinux keeps Squid in its own confined
+domain, `squid_t`. The service sets `NoNewPrivileges=yes`, and then SELinux refuses that
+move unless policy allows it. The module holds one rule that allows exactly this move
+from systemd's domain (`init_t`). It does not turn SELinux off or make any domain
+permissive. Without it Squid does not start. `semodule` is part of the base system, so
+nothing new is installed for it, and the module stays across reboots.
+
+`cp -pn` never overwrites a file, so you can run this block again and the backup of the
+original config stays the original.
+
 **Commands (run as admin)**
 
 ```bash
 sudo dnf -y install squid
-sudo cp -p /etc/squid/squid.conf /etc/squid/squid.conf.orig
+sudo cp -pn /etc/squid/squid.conf /etc/squid/squid.conf.orig
 sudo install -d -o polaris-proxy -g polaris-proxy -m 0750 /var/log/squid /var/spool/squid
 sudo chown -R polaris-proxy:polaris-proxy /var/log/squid /var/spool/squid
 sudo install -o root -g polaris-proxy -m 0640 "$D/squid/squid.conf" /etc/squid/squid.conf
@@ -654,6 +665,7 @@ sudo install -d -o root -g root -m 0755 /etc/systemd/system/squid.service.d
 sudo install -o root -g root -m 0644 "$D/squid/squid.service.d/10-polaris-proxy.conf" /etc/systemd/system/squid.service.d/10-polaris-proxy.conf
 sudo restorecon -Rv /etc/squid /var/log/squid /var/spool/squid
 sudo squid -k parse -f /etc/squid/squid.conf
+sudo semodule -i "$D/selinux/polaris_squid_nnp.cil"
 sudo systemctl daemon-reload
 sudo systemctl enable --now squid
 ```
@@ -662,6 +674,8 @@ sudo systemctl enable --now squid
 
 ```bash
 ps -eo user:20=,comm= | awk '$2 ~ /squid/ {print $1}' | sort -u
+ps -eZ | awk '$NF ~ /squid/ {print $1}' | sort -u
+sudo semodule -l | grep -x polaris_squid_nnp
 sudo ss -H -ltn 'sport = :3128' | awk '{print $4}'
 curl -sS -o /dev/null -w 'allowed %{http_connect}\n' -x http://127.0.0.1:3128 https://api.anthropic.com/
 for url in https://example.com/ https://api.anthropic.com:8443/ https://192.0.2.1/; do curl -sS -o /dev/null -w 'denied %{http_connect}\n' -x http://127.0.0.1:3128 "$url" 2>/dev/null || true; done
@@ -674,6 +688,8 @@ sudo ausearch -m avc -ts boot 2>&1
 
 ```text
 polaris-proxy
+system_u:system_r:squid_t:s0
+polaris_squid_nnp
 127.0.0.1:3128
 allowed 200
 denied 403
@@ -684,10 +700,26 @@ plain-http 403
 <no matches>
 ```
 
-Reading it: Squid runs as `polaris-proxy` and listens on loopback only; the allowed name
-works; a different host, a wrong port and a raw IP are refused with 403; plain HTTP is
-refused; the log holds four denials (one per refused request above, on a fresh log); and
-SELinux logged no denial.
+Reading it: Squid runs as `polaris-proxy`, in the `squid_t` SELinux domain, with the
+module installed; it listens on loopback only; the allowed name works; a different host,
+a wrong port and a raw IP are refused with 403; plain HTTP is refused; the log holds four
+denials (one per refused request above, on a fresh log); and SELinux logged no denial.
+
+**If Squid failed to start before the module was in this step** (the service exits with
+status 1 and `ausearch` shows `nnp_transition` denied), your files are already in place.
+Copy the current `deploy/system` and a new checksum list to the host ("Before you
+start"), and check that the backup is still the original: this must print `0`.
+
+```bash
+sudo grep -c 'POLARIS egress proxy' /etc/squid/squid.conf.orig
+```
+
+Then run this step's commands again, and restart the host before you run Verify.
+`ausearch -ts boot` lists every denial since the last start, so without a restart it
+still shows the old ones. The restart also shows that the module stays.
+
+If Squid still does not start, stop and keep the `ausearch` output. Do not add rules from
+`audit2allow`, and do not make anything permissive.
 
 If `allowed` shows 503 instead of 200, the host has no outbound internet. That is a
 network problem to fix with your provider, not a Squid problem.
@@ -696,6 +728,7 @@ network problem to fix with your provider, not a Squid problem.
 
 ```bash
 sudo systemctl disable --now squid
+sudo semodule -r polaris_squid_nnp
 sudo rm /etc/systemd/system/squid.service.d/10-polaris-proxy.conf
 sudo cp -p /etc/squid/squid.conf.orig /etc/squid/squid.conf
 sudo systemctl daemon-reload

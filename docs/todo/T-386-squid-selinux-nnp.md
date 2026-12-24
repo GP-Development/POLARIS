@@ -1,9 +1,9 @@
 ---
 id: T-386
 title: "Let Squid enter its SELinux domain under NoNewPrivileges"
-status: in_progress
+status: in_review
 priority: P0
-produces: []
+produces: [deploy/system/selinux/polaris_squid_nnp.cil, docs/adr/0015-squid-selinux-nnp-transition.md, docs/runbook.md, docs/security/controls.md]
 blocked_by: []
 updated: 2026-12-24
 roadmap: "M0 — Hardening / Egress proxy and job unit"
@@ -24,8 +24,8 @@ Squid starts on an Enforcing RHEL-compatible 9 host, runs in the `squid_t` SELin
 
 ## Definition of done
 
-- [ ] A policy module allows only `init_t` to `squid_t` `process2 nnp_transition`, with tests.
-- [ ] The runbook installs, verifies and undoes it, and says how to recover a half-done step 8.
+- [x] A policy module allows only `init_t` to `squid_t` `process2 nnp_transition`, with tests.
+- [x] The runbook installs, verifies and undoes it, and says how to recover a half-done step 8.
 - [ ] On the host, the running Squid process is in `squid_t` and step 8 Verify matches.
 - [ ] Every path in `produces` exists and none is a `stub` or `draft`.
 - [ ] Every doc in `produces` has been re-read and reviewed.

@@ -34,3 +34,4 @@ Every command in a Verify block runs under `setup-host.sh`, including those expe
 
 - `run_child` in `deploy/system/bootstrap/setup-host.sh` uses `bash -euo pipefail` for Verify blocks too, so the rest of a check is silently skipped.
 - From reading the script, not from a run: steps 4, 7, 10, 11 and 14 (reported by the owner), and also step 1 (`getent` before `echo`). Step 8 ends with `ausearch`, which exits 1 when there is nothing to report.
+- Related, seen during T-386: step 7 copies the PostgreSQL `.orig` backups with `cp -p`, so a rerun overwrites them with the POLARIS files.

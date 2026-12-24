@@ -353,7 +353,7 @@ RB_VERIFY_7_1
 step_8() {
   run_host 8 1 <<'RB_HOST_8_1'
 sudo dnf -y install squid
-sudo cp -p /etc/squid/squid.conf /etc/squid/squid.conf.orig
+sudo cp -pn /etc/squid/squid.conf /etc/squid/squid.conf.orig
 sudo install -d -o polaris-proxy -g polaris-proxy -m 0750 /var/log/squid /var/spool/squid
 sudo chown -R polaris-proxy:polaris-proxy /var/log/squid /var/spool/squid
 sudo install -o root -g polaris-proxy -m 0640 "$D/squid/squid.conf" /etc/squid/squid.conf
@@ -361,11 +361,14 @@ sudo install -d -o root -g root -m 0755 /etc/systemd/system/squid.service.d
 sudo install -o root -g root -m 0644 "$D/squid/squid.service.d/10-polaris-proxy.conf" /etc/systemd/system/squid.service.d/10-polaris-proxy.conf
 sudo restorecon -Rv /etc/squid /var/log/squid /var/spool/squid
 sudo squid -k parse -f /etc/squid/squid.conf
+sudo semodule -i "$D/selinux/polaris_squid_nnp.cil"
 sudo systemctl daemon-reload
 sudo systemctl enable --now squid
 RB_HOST_8_1
   run_verify 8 1 <<'RB_VERIFY_8_1'
 ps -eo user:20=,comm= | awk '$2 ~ /squid/ {print $1}' | sort -u
+ps -eZ | awk '$NF ~ /squid/ {print $1}' | sort -u
+sudo semodule -l | grep -x polaris_squid_nnp
 sudo ss -H -ltn 'sport = :3128' | awk '{print $4}'
 curl -sS -o /dev/null -w 'allowed %{http_connect}\n' -x http://127.0.0.1:3128 https://api.anthropic.com/
 for url in https://example.com/ https://api.anthropic.com:8443/ https://192.0.2.1/; do curl -sS -o /dev/null -w 'denied %{http_connect}\n' -x http://127.0.0.1:3128 "$url" 2>/dev/null || true; done

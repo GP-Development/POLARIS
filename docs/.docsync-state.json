@@ -13,7 +13,8 @@
     "0011",
     "0012",
     "0013",
-    "0014"
+    "0014",
+    "0015"
   ],
   "adrs": {
     "0001": "77eb3150bf8d72c8",
@@ -47,15 +48,15 @@
       "fingerprint": "d4c512929a6b28f0",
       "last_review": {
         "by": "claude-code",
-        "date": "2026-12-02",
-        "note": "Re-read the whole Job sandbox section and the new 'Who may start a job unit' section against deploy/system/polkit/50-polaris-jobs.rules (now in governs): user, action, verbs, strict job-ID pattern, null fall-through all match the file. Says plainly that nothing built so far makes the request (executor is M1 step 4) and that the default refusal is expected, not proven, until runbook step 14 runs on the host. nftables, squid and systemd files unchanged, so the earlier sections still hold."
+        "date": "2026-12-24",
+        "note": "Re-read in full against deploy/system/squid/**: only the drop-in comment changed; squid.conf, the service user and every hop in the egress table are unchanged, so no edit is needed. Squid starting on a RHEL-compatible 9 host is still unproven."
       },
       "path": "docs/architecture/data-flow.md",
       "reviewed_fingerprint": "d4c512929a6b28f0",
       "verified_against": {
         "path:deploy/system/nftables/**": "f2be831dc052b5e8",
         "path:deploy/system/polkit/**": "415d1a40e3783138",
-        "path:deploy/system/squid/**": "a37b98043238eaf1",
+        "path:deploy/system/squid/**": "6bdaf6000a85f69e",
         "path:deploy/system/systemd/**": "f98e98a36e0b0a09"
       }
     },
@@ -110,16 +111,16 @@
       "verified_against": {}
     },
     "runbook": {
-      "fingerprint": "cce7d471f9433d21",
+      "fingerprint": "1ea1dd84717fc199",
       "last_review": {
         "by": "claude-code",
-        "date": "2026-12-23",
-        "note": "Re-read against deploy/system/**: only bootstrap/setup-host.sh changed (adds a note pointing Windows users to the PowerShell blocks). Runbook now starts it with bash, matches its client-block handling, and adds LF and PowerShell text."
+        "date": "2026-12-24",
+        "note": "Checked deploy/system/** change (new selinux/polaris_squid_nnp.cil, squid drop-in comment, setup-host.sh step 8): re-read Before you start, the script section, step 8 and Final check; commands and Verify match the script and the sync tests pass. Not run on a host."
       },
       "path": "docs/runbook.md",
-      "reviewed_fingerprint": "40262400267d5eeb",
+      "reviewed_fingerprint": "1ea1dd84717fc199",
       "verified_against": {
-        "path:deploy/system/**": "730779186a9378c0"
+        "path:deploy/system/**": "8d934790303d99cf"
       }
     },
     "security": {
@@ -134,7 +135,7 @@
       "verified_against": {}
     },
     "security-controls": {
-      "fingerprint": "04ffc2dfc2a66f7d",
+      "fingerprint": "9ff7b659ee98fd47",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-19",

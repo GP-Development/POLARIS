@@ -276,6 +276,43 @@ class RunbookContentTest(unittest.TestCase):
         )
         self.assertIn("passwd -l ops-agent", text)
 
+    def _squid_step(self) -> Step:
+        match = [s for s in self.steps if re.search(r"\bsquid\b", s.title.lower())]
+        self.assertEqual(len(match), 1)
+        return match[0]
+
+    def test_squid_step_installs_the_selinux_module_before_starting_squid(self) -> None:
+        """S2: without the module first, Squid starts unconfined by its own domain."""
+        commands = _fenced(self._squid_step().parts["Commands (run as admin)"], "bash")[
+            0
+        ].splitlines()
+        install = 'sudo semodule -i "$D/selinux/polaris_squid_nnp.cil"'
+        self.assertIn(install, commands)
+        self.assertLess(
+            commands.index(install),
+            commands.index("sudo systemctl enable --now squid"),
+        )
+
+    def test_squid_step_proves_the_domain_and_can_be_undone(self) -> None:
+        """S2: the check reads the live process label, not only the config."""
+        parts = self._squid_step().parts
+        verify = _fenced(parts["Verify"], "bash")[0]
+        self.assertIn("ps -eZ", verify)
+        self.assertIn("semodule -l", verify)
+        self.assertIn("system_u:system_r:squid_t:s0\n", parts["Expected output"])
+        self.assertIn("sudo semodule -r polaris_squid_nnp", parts["Undo"])
+
+    def test_squid_step_never_overwrites_the_backup_of_the_stock_config(self) -> None:
+        """A rerun must not replace the original with the POLARIS file."""
+        commands = _fenced(self._squid_step().parts["Commands (run as admin)"], "bash")[
+            0
+        ]
+        backups = [ln for ln in commands.splitlines() if ln.endswith(".orig")]
+        self.assertEqual(
+            backups,
+            ["sudo cp -pn /etc/squid/squid.conf /etc/squid/squid.conf.orig"],
+        )
+
     def test_folder_modes_match_the_decisions(self) -> None:
         """S1: the secrets folder is 0700 polaris and the agent cannot enter /etc/polaris."""
         text = self._step_text("folders")
