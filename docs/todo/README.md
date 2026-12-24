@@ -15,7 +15,7 @@ generated_by: scripts/docsync.py
 
 The work tracker. One file per item under `docs/todo/`; edit the item, never this page. Create items with `python3 scripts/docsync.py new-todo <slug> --title "..." --priority P2`. Ids are permanent: a bad idea becomes `dropped` with a `## Why dropped`, never a deletion. Each item points at a section of the reference plan (`docs/plan/roadmap.md`) or says `none`.
 
-not_started: 334 · in_progress: 3 · blocked: 0 · in_review: 8 · done: 45 · dropped: 0
+not_started: 331 · in_progress: 6 · blocked: 0 · in_review: 8 · done: 45 · dropped: 0
 
 Last update: 2026-12-24
 
@@ -88,11 +88,11 @@ Last update: 2026-12-24
 | [T-069](T-069-m0-mergemode-key.md) | Add the merge_mode key to config.example.toml | not_started | P0 | 2026-12-17 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-070](T-070-m0-mergemode-set.md) | Record merge_mode for each managed repo in instance config | not_started | P0 | 2026-12-02 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-071](T-071-m0-verbs.md) | Decide and record the nine agent-ops verbs | in_progress | P0 | 2026-12-24 | M0 — Hardening / Ops agent |
-| [T-072](T-072-m0-agentops.md) | Write the agent-ops script with a case over the nine verbs | not_started | P0 | 2026-12-02 | M0 — Hardening / Ops agent |
+| [T-072](T-072-m0-agentops.md) | Write the agent-ops script with a case over the nine verbs | in_progress | P0 | 2026-12-24 | M0 — Hardening / Ops agent |
 | [T-073](T-073-m0-agentops-install.md) | Install agent-ops root-owned in a root-owned folder | not_started | P0 | 2026-12-02 | M0 — Hardening / Ops agent |
-| [T-074](T-074-m0-sudoers.md) | Write the nine sudoers lines for ops-agent | not_started | P0 | 2026-12-02 | M0 — Hardening / Ops agent |
+| [T-074](T-074-m0-sudoers.md) | Write the nine sudoers lines for ops-agent | in_progress | P0 | 2026-12-24 | M0 — Hardening / Ops agent |
 | [T-075](T-075-m0-sudoers-install.md) | Install the ops-agent sudoers file on the host | not_started | P0 | 2026-12-02 | M0 — Hardening / Ops agent |
-| [T-076](T-076-m0-opsdoc.md) | Write the snippet-message format in docs/ops-agent.md | not_started | P0 | 2026-12-02 | M0 — Hardening / Ops agent |
+| [T-076](T-076-m0-opsdoc.md) | Write the snippet-message format in docs/ops-agent.md | in_progress | P0 | 2026-12-24 | M0 — Hardening / Ops agent |
 | [T-077](T-077-m0x-script.md) | Write the tests/invariants/m0.sh harness | not_started | P0 | 2026-12-02 | M0 — Hardening / Exit test |
 | [T-078](T-078-m0x-s1.md) | Add the S1 check to the M0 exit test | not_started | P0 | 2026-12-02 | M0 — Hardening / Exit test |
 | [T-079](T-079-m0x-s2.md) | Add the S2 check to the M0 exit test | not_started | P0 | 2026-12-02 | M0 — Hardening / Exit test |

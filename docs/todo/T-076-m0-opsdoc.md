@@ -1,11 +1,11 @@
 ---
 id: T-076
 title: "Write the snippet-message format in docs/ops-agent.md"
-status: not_started
+status: in_progress
 priority: P0
 produces: [docs/ops-agent.md, tests/unit/test_runbook_structure.py]
 blocked_by: [T-071]
-updated: 2026-12-02
+updated: 2026-12-24
 roadmap: "M0 — Hardening / Ops agent"
 ---
 

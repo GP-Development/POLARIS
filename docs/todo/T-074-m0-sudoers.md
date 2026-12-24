@@ -1,11 +1,11 @@
 ---
 id: T-074
 title: "Write the nine sudoers lines for ops-agent"
-status: not_started
+status: in_progress
 priority: P0
 produces: [deploy/system/sudoers/polaris-ops-agent, tests/unit/test_host_config_parsers.py, docs/security/controls.md]
 blocked_by: [T-072]
-updated: 2026-12-02
+updated: 2026-12-24
 roadmap: "M0 — Hardening / Ops agent"
 ---
 

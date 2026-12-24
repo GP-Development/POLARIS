@@ -1,6 +1,6 @@
 # 0023 — Agent-ops verbs
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-24
 - Roadmap step: M0, "Ops agent" (T-071)
 
