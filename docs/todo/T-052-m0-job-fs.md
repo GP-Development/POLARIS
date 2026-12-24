@@ -1,11 +1,11 @@
 ---
 id: T-052
 title: "Write the job unit's filesystem sandbox settings"
-status: in_review
+status: done
 priority: P0
 produces: [deploy/system/systemd/polaris-job@.service, tests/unit/test_host_config_static.py, docs/security/controls.md]
 blocked_by: [T-051]
-updated: 2026-12-02
+updated: 2026-12-24
 roadmap: "M0 — Hardening / Egress proxy and job unit"
 ---
 
@@ -26,16 +26,17 @@ Same file in `deploy/system/`; the owner applies it.
 
 ## Definition of done
 
-- [ ] `ProtectSystem=strict`, `PrivateTmp=yes`, `ReadWritePaths` = the job folder and `~/.claude` only, `InaccessiblePaths=/etc/polaris`.
-- [ ] A static test asserts each value.
-- [ ] The PR touching `deploy/system/` carries `[privileged]` in its title; nothing is applied to a host by Claude Code.
-- [ ] The test was written first and failed before the change; `ruff`, `mypy --strict` and the unit tests pass.
-- [ ] `docs/security/controls.md` has a row for this control naming S1 and its test.
-- [ ] Every path in `produces` exists and none is a `stub` or `draft`.
-- [ ] Every doc in `produces` has been re-read and reviewed.
-- [ ] `python3 scripts/docsync.py check` passes.
+- [x] `ProtectSystem=strict`, `PrivateTmp=yes`, `ReadWritePaths` = the job folder and `~/.claude` only, `InaccessiblePaths=/etc/polaris`.
+- [x] A static test asserts each value.
+- [x] The PR touching `deploy/system/` carries `[privileged]` in its title; nothing is applied to a host by Claude Code.
+- [x] The test was written first and failed before the change; `ruff`, `mypy --strict` and the unit tests pass.
+- [x] `docs/security/controls.md` has a row for this control naming S1 and its test.
+- [x] Every path in `produces` exists and none is a `stub` or `draft`.
+- [x] Every doc in `produces` has been re-read and reviewed.
+- [x] `python3 scripts/docsync.py check` passes.
 
 ## Notes
 
 - Roadmap line covered: `ProtectSystem=strict`, `ReadWritePaths` = that job's folder and `~/.claude` only, `InaccessiblePaths=/etc/polaris`
 - Security invariant(s): S1.
+- 2026-12-24: the owner reported that they reviewed the files and runbook text and accept them. CI passed on the merged commits.

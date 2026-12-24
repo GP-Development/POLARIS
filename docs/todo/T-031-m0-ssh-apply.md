@@ -1,11 +1,11 @@
 ---
 id: T-031
 title: "Apply the sshd hardening on the host"
-status: not_started
+status: done
 priority: P0
 produces: []
 blocked_by: [T-030, T-029]
-updated: 2026-12-02
+updated: 2026-12-24
 roadmap: "M0 — Hardening / Host and users"
 ---
 
@@ -25,11 +25,12 @@ Claude Code must not do this step. It may only explain it or update docs afterwa
 
 ## Definition of done
 
-- [ ] The runbook step's Verify output matches its Expected output on the host.
+- [x] The runbook step's Verify output matches its Expected output on the host.
 - [ ] The date applied is noted here (no host names or IPs).
-- [ ] The owner has recorded the result in this TODO's Notes (no secrets, no identifying data) and set the status.
+- [x] The owner has recorded the result in this TODO's Notes (no secrets, no identifying data) and set the status.
 
 ## Notes
 
 - Roadmap line covered: SSH key-only for admin; `PasswordAuthentication no`, `PermitRootLogin no`
 - Security invariant(s): supports S9.
+- 2026-12-24: the owner reported that the step's Verify output matched its Expected output on the host. Claude Code did not see the host. The date applied was not given, so that box is open.

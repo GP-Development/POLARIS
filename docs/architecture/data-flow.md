@@ -44,8 +44,8 @@ address, the owner approves it in a browser on their own computer and pastes a o
 code back over SSH. Claude Code trades the code for a login through the proxy and writes
 it to `/var/lib/claude-svc/.claude/.credentials.json` (mode 0600). Jobs run as
 `claude-svc` and use that file, and Claude Code renews it in place. If the process dies
-before the file is written, nothing is stored and the owner starts again. Not yet seen on
-a host (ADR 0022).
+before the file is written, nothing is stored and the owner starts again. The owner
+reported this working on a host on 2026-12-24; renewal has not been seen.
 
 ### Job sandbox (S1)
 
@@ -72,7 +72,7 @@ request: user `polaris`, action "manage units", verb `start` or `stop`, and a un
 default, which is expected to refuse a service account with no login session (the owner checks
 that on the host, runbook step 14). Nothing built so far makes that request: the executor (M1 step 4)
 will. The rule is written and tested here; installing it is the owner's step (runbook step 14,
-T-057), and it is not proven on a real host yet (ADR 0010).
+T-057). The owner reported its host checks matching on 2026-12-24 (ADR 0010).
 
 | Request | Answer | Enforced by |
 | --- | --- | --- |
