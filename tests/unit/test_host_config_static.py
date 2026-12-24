@@ -59,6 +59,9 @@ class HeaderTest(unittest.TestCase):
         ("nftables/polaris-egress.service", "#"),
         ("squid/squid.conf", "#"),
         ("squid/squid.service.d/10-polaris-proxy.conf", "#"),
+        ("selinux/polaris_squid_nnp.cil", ";"),
+        ("tmpfiles.d/squid.conf", "#"),
+        ("logrotate/squid", "#"),
         ("systemd/polaris-job@.service", "#"),
         ("polkit/50-polaris-jobs.rules", "//"),
         ("postgresql/polaris.conf", "#"),
@@ -167,6 +170,89 @@ class SquidTest(unittest.TestCase):
         self.assertIn("NoNewPrivileges=yes", lines)
         self.assertIn("RuntimeDirectory=squid", lines)
         self.assertEqual(lines[0], "[Service]")
+
+
+class SquidSelinuxTest(unittest.TestCase):
+    """S2: one narrow rule lets Squid enter squid_t while it keeps NoNewPrivileges."""
+
+    MODULE = "selinux/polaris_squid_nnp.cil"
+
+    def test_the_module_is_exactly_one_nnp_transition_rule(self) -> None:
+        self.assertEqual(
+            _active(self.MODULE, ";"),
+            ["(allow init_t squid_t (process2 (nnp_transition)))"],
+        )
+
+    def test_no_other_policy_module_is_shipped(self) -> None:
+        found = sorted(
+            path.relative_to(SYSTEM).as_posix()
+            for pattern in ("*.cil", "*.te", "*.pp")
+            for path in SYSTEM.rglob(pattern)
+        )
+        self.assertEqual(found, [self.MODULE])
+
+    def test_nothing_makes_a_domain_permissive(self) -> None:
+        for line in _active(self.MODULE, ";"):
+            self.assertNotIn("permissive", line)
+
+    def test_squid_keeps_no_new_privileges(self) -> None:
+        lines = _active("squid/squid.service.d/10-polaris-proxy.conf")
+        self.assertEqual(
+            [ln for ln in lines if ln.startswith("NoNewPrivileges=")],
+            ["NoNewPrivileges=yes"],
+        )
+
+
+class SquidOwnershipTest(unittest.TestCase):
+    """S2: the package assumes the user `squid`; boot, upgrade and rotation must not."""
+
+    def test_tmpfiles_override_is_exactly_the_reviewed_lines(self) -> None:
+        self.assertEqual(
+            [line.split() for line in _active("tmpfiles.d/squid.conf")],
+            [
+                ["d", "/var/log/squid", "0770", "polaris-proxy", "root", "-", "-"],
+                [
+                    "Z",
+                    "/var/log/squid/*",
+                    "-",
+                    "polaris-proxy",
+                    "polaris-proxy",
+                    "-",
+                    "-",
+                ],
+                [
+                    "d",
+                    "/var/spool/squid",
+                    "0750",
+                    "polaris-proxy",
+                    "polaris-proxy",
+                    "-",
+                    "-",
+                ],
+                [
+                    "Z",
+                    "/var/spool/squid/*",
+                    "-",
+                    "polaris-proxy",
+                    "polaris-proxy",
+                    "-",
+                    "-",
+                ],
+            ],
+        )
+
+    def test_rotation_signals_the_unit_and_never_runs_squid_itself(self) -> None:
+        lines = _active("logrotate/squid")
+        self.assertNotRegex("\n".join(lines), r"squid\s+-k")
+        start, end = lines.index("postrotate"), lines.index("endscript")
+        self.assertEqual(
+            lines[start + 1 : end],
+            ["/usr/bin/systemctl kill --kill-who=main -s USR1 squid.service"],
+        )
+        self.assertIn("/var/log/squid/*.log {", lines)
+
+    def test_squid_does_not_rotate_on_its_own(self) -> None:
+        self.assertIn("logfile_rotate 0", _active("squid/squid.conf"))
 
 
 class NftablesTest(unittest.TestCase):

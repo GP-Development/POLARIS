@@ -10,7 +10,9 @@ Fictional fixtures only (S12). Standard-library unittest; pytest collects it too
 
 from __future__ import annotations
 
+import os
 import re
+import subprocess
 import unittest
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -275,6 +277,130 @@ class RunbookContentTest(unittest.TestCase):
             useradd["claude-svc"], r"polaris-read|--groups[^\n]*\bpolaris\b(?!-)"
         )
         self.assertIn("passwd -l ops-agent", text)
+
+    def _squid_step(self) -> Step:
+        match = [s for s in self.steps if re.search(r"\bsquid\b", s.title.lower())]
+        self.assertEqual(len(match), 1)
+        return match[0]
+
+    def test_squid_step_installs_the_selinux_module_before_starting_squid(self) -> None:
+        """S2: without the module first, Squid starts unconfined by its own domain."""
+        commands = _fenced(self._squid_step().parts["Commands (run as admin)"], "bash")[
+            0
+        ].splitlines()
+        install = 'sudo semodule -i "$D/selinux/polaris_squid_nnp.cil"'
+        self.assertIn(install, commands)
+        self.assertLess(
+            commands.index(install),
+            commands.index("sudo systemctl enable --now squid"),
+        )
+
+    def test_squid_step_proves_the_domain_and_can_be_undone(self) -> None:
+        """S2: the check reads the live process label, not only the config."""
+        parts = self._squid_step().parts
+        verify = _fenced(parts["Verify"], "bash")[0]
+        self.assertIn("ps -eZ", verify)
+        self.assertIn("semodule -l", verify)
+        self.assertIn("system_u:system_r:squid_t:s0\n", parts["Expected output"])
+        self.assertIn("sudo semodule -r polaris_squid_nnp", parts["Undo"])
+
+    def test_squid_step_never_overwrites_the_backup_of_the_stock_config(self) -> None:
+        """A rerun must not replace the original with the POLARIS file."""
+        commands = _fenced(self._squid_step().parts["Commands (run as admin)"], "bash")[
+            0
+        ]
+        backups = [ln for ln in commands.splitlines() if ln.endswith(".orig")]
+        self.assertEqual(
+            backups,
+            [
+                "sudo cp -pn /etc/squid/squid.conf /etc/squid/squid.conf.orig",
+                "sudo cp -pn /etc/logrotate.d/squid /etc/squid/logrotate.squid.orig",
+            ],
+        )
+
+    def test_squid_step_sets_ownership_from_the_override_before_start(self) -> None:
+        """S2: install, boot and upgrade use one source for who owns the logs."""
+        commands = _fenced(self._squid_step().parts["Commands (run as admin)"], "bash")[
+            0
+        ]
+        lines = commands.splitlines()
+        create = "sudo systemd-tmpfiles --create squid.conf"
+        self.assertIn(create, lines)
+        self.assertLess(
+            lines.index(create), lines.index("sudo systemctl enable --now squid")
+        )
+        self.assertNotRegex(commands, r"chown|install -d [^\n]*/var/(log|spool)/squid")
+
+    def test_squid_step_is_verified_after_a_restart_with_ownership(self) -> None:
+        """S2: the failure only showed after a reboot, so the check must follow one."""
+        parts = self._squid_step().parts
+        self.assertRegex(parts["Verify"], r"(?i)restart the host")
+        verify = _fenced(parts["Verify"], "bash")[0]
+        for needed in (
+            "uptime -s",
+            "/var/log/squid/access.log",
+            "USR1",
+            "logrotate -d",
+        ):
+            self.assertIn(needed, verify)
+        for line in (
+            "rebooted-since-install",
+            "770 polaris-proxy:root /var/log/squid",
+            "polaris-proxy:polaris-proxy /var/log/squid/access.log",
+        ):
+            self.assertIn(line + "\n", parts["Expected output"])
+
+    def _run_rotation_check(self, fake_output: str) -> str:
+        """Run step 8's real logrotate line under the script's flags, with a fake sudo.
+
+        The fake stands for logrotate: it prints `fake_output` and exits 1.
+        """
+        verify = _fenced(self._squid_step().parts["Verify"], "bash")[0]
+        (line,) = [ln for ln in verify.splitlines() if "logrotate -d" in ln]
+        program = f"sudo() {{ printf '%s' \"$FAKE\"; return 1; }}\n{line}\n"
+        done = subprocess.run(
+            ["bash", "-euo", "pipefail", "-c", program],
+            env={"PATH": os.environ["PATH"], "FAKE": fake_output},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout
+
+    # What logrotate printed on a host where it had never run yet.
+    NEVER_RUN = (
+        "reading config file /etc/logrotate.d/squid\n"
+        "error: error opening state file /var/lib/logrotate/logrotate.status: "
+        "No such file or directory\n"
+        "considering log /var/log/squid/access.log\n"
+        "  log does not need rotating (log has already been rotated)\n"
+        "considering log /var/log/squid/cache.log\n"
+    )
+    CONSIDERED = (
+        "considering log /var/log/squid/access.log\n"
+        "considering log /var/log/squid/cache.log\n"
+    )
+
+    def test_rotation_check_accepts_a_host_where_logrotate_never_ran(self) -> None:
+        self.assertEqual(self._run_rotation_check(self.NEVER_RUN), self.CONSIDERED)
+        expected = self._squid_step().parts["Expected output"]
+        self.assertIn("active\n" + self.CONSIDERED, expected)
+
+    def test_rotation_check_shows_every_other_error(self) -> None:
+        for error in (
+            (
+                'error: skipping "/var/log/squid/access.log" because parent directory '
+                "has insecure permissions"
+            ),
+            (
+                "error: error opening state file /var/lib/logrotate/logrotate.status: "
+                "Permission denied"
+            ),
+        ):
+            with self.subTest(error=error):
+                out = self._run_rotation_check(self.NEVER_RUN + error + "\n")
+                self.assertIn(error, out)
 
     def test_folder_modes_match_the_decisions(self) -> None:
         """S1: the secrets folder is 0700 polaris and the agent cannot enter /etc/polaris."""

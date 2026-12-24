@@ -311,12 +311,85 @@ class ScriptBehaviourTest(unittest.TestCase):
             self.assertNotIn("Step 6", done.stdout)
             self.assertNotIn("Step 4", done.stdout)
 
+    def test_from_runs_that_step_and_every_later_one(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            done, marker = _run(["--dry-run", "--from", "13"], Path(tmp))
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertIn("=== Step 13", done.stdout)
+            self.assertIn("=== Step 14", done.stdout)
+            self.assertNotIn("=== Step 12", done.stdout)
+            self.assertNotIn("=== Step 2 ", done.stdout)
+            self.assertFalse(marker.exists())
+
+    def test_from_says_the_earlier_steps_were_not_checked(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            done, _ = _run(["--dry-run", "--from", "9"], Path(tmp))
+            self.assertIn("Steps before 9 were not run or checked", done.stdout)
+        with tempfile.TemporaryDirectory() as tmp:
+            done, _ = _run(["--dry-run"], Path(tmp))
+            self.assertNotIn("were not run or checked", done.stdout)
+
+    def test_from_does_not_skip_the_guards(self) -> None:
+        for args in (["--from", "9"], ["--verify", "--from", "9"]):
+            with self.subTest(args=args), tempfile.TemporaryDirectory() as tmp:
+                done, marker = _run(args, Path(tmp))
+                self.assertNotEqual(done.returncode, 0)
+                self.assertFalse(marker.exists(), "no privileged command may run")
+
+    def test_the_runbook_describes_from_and_the_stop(self) -> None:
+        for needed in ("--from N", "--verify --only 8", "--from 9"):
+            self.assertIn(needed, RUNBOOK_TEXT)
+
+    def test_the_squid_step_stops_for_a_restart_before_its_check(self) -> None:
+        body = _step_bodies()[8]
+        self.assertLess(body.index("run_host 8 1"), body.index("stop_for_restart 8"))
+        self.assertLess(body.index("stop_for_restart 8"), body.index("run_verify 8 1"))
+
+    def test_stopping_for_a_restart_only_happens_in_an_interactive_run(self) -> None:
+        match = re.search(
+            r"^stop_for_restart\(\) \{\n.*?^\}$",
+            _script_text(),
+            re.MULTILINE | re.DOTALL,
+        )
+        assert match, "stop_for_restart() not found"
+        for mode, failed, code, carried_on in (
+            ("interactive", 0, 0, False),
+            ("interactive", 1, 1, False),
+            ("dry", 0, 0, True),
+            ("verify", 0, 0, True),
+        ):
+            with self.subTest(mode=mode, failed=failed):
+                program = (
+                    "set -euo pipefail\nsay() { printf '%s\\n' \"$*\"; }\n"
+                    f"MODE={mode}\nFAILED={failed}\n{match.group(0)}\n"
+                    "stop_for_restart 8\necho carried-on\n"
+                )
+                done = subprocess.run(
+                    ["bash", "-c", program], capture_output=True, text=True, check=False
+                )
+                self.assertEqual(done.returncode, code, done.stderr)
+                self.assertEqual("carried-on" in done.stdout, carried_on)
+                if mode == "interactive":
+                    reboot = done.stdout.index("sudo systemctl reboot")
+                    verify = done.stdout.index("--verify --only 8")
+                    carry_on = done.stdout.index("--from 9")
+                    self.assertLess(reboot, verify)
+                    self.assertLess(verify, carry_on)
+                    self.assertIn("does not check step 8", done.stdout)
+
     def test_unknown_arguments_and_unknown_steps_are_refused(self) -> None:
         for args in (
             ["--bogus"],
             ["--dry-run", "--only", "99"],
             ["--only", "x"],
             ["--only"],
+            ["--from"],
+            ["--from", "x"],
+            ["--dry-run", "--from", "99"],
+            ["--dry-run", "--from", "9", "--only", "8"],
+            # An unset shell variable must not quietly mean "every step".
+            ["--dry-run", "--from", ""],
+            ["--dry-run", "--only", ""],
         ):
             with self.subTest(args=args), tempfile.TemporaryDirectory() as tmp:
                 done, marker = _run(args, Path(tmp))

@@ -24,6 +24,7 @@ import os
 import pwd
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import tempfile
@@ -682,12 +683,111 @@ class SquidParserTest(_ToolTest):
             with self.subTest(allowed=target):
                 self.assertNotEqual(connect(target), 403)
 
+        # What logrotate does: rename the log, then signal Squid with USR1. Squid must
+        # open a new file and must not shuffle the old ones itself (logfile_rotate 0).
+        (root / "access.log").rename(root / "access.log.1")
+        proc.send_signal(signal.SIGUSR1)
+        deadline = time.time() + 10
+        while not (root / "access.log").exists() and time.time() < deadline:
+            time.sleep(0.2)
+        self.assertTrue((root / "access.log").exists(), "USR1 did not reopen the log")
+        self.assertFalse((root / "access.log.0").exists(), "squid rotated by itself")
+
         proc.terminate()
         proc.wait(timeout=20)  # shutdown flushes the access log
-        log = (root / "access.log").read_text(encoding="utf-8")
+        log = (root / "access.log.1").read_text(encoding="utf-8")
         self.assertGreaterEqual(
             log.count("TCP_DENIED"), len(denied) + 1, "denied requests must be logged"
         )
+
+
+class SquidTmpfilesTest(_ToolTest):
+    """S2: the override really replaces the package's rule, and repairs file owners.
+
+    Runs the real systemd-tmpfiles against a throwaway root that holds the package's
+    own three lines and fictional account numbers.
+    """
+
+    VENDOR = (
+        "d /run/squid         0755 squid squid - -\n"
+        "d /var/log/squid     0770 squid root  - -\n"
+        "d /var/spool/squid   0750 squid squid - -\n"
+    )
+
+    def test_boot_keeps_the_proxy_as_owner_of_folders_and_files(self) -> None:
+        tool = self.need(_find("systemd-tmpfiles"), "systemd-tmpfiles", root=True)
+        root = self.tmp()
+        for folder in (
+            "etc/tmpfiles.d",
+            "usr/lib/tmpfiles.d",
+            "var/log/squid",
+            "var/spool/squid",
+        ):
+            (root / folder).mkdir(parents=True)
+        (root / "etc/passwd").write_text(
+            "root:x:0:0::/root:/bin/sh\nsquid:x:23:23::/:/bin/false\n"
+            "polaris-proxy:x:990:990::/:/bin/false\n",
+            encoding="utf-8",
+        )
+        (root / "etc/group").write_text(
+            "root:x:0:\nsquid:x:23:\npolaris-proxy:x:990:\n", encoding="utf-8"
+        )
+        (root / "usr/lib/tmpfiles.d/squid.conf").write_text(
+            self.VENDOR, encoding="utf-8"
+        )
+        shutil.copy(SYSTEM / "tmpfiles.d" / "squid.conf", root / "etc/tmpfiles.d")
+        # What a squid package upgrade leaves behind: everything owned by `squid`.
+        log = root / "var/log/squid/access.log"
+        log.write_text("x\n", encoding="utf-8")
+        log.chmod(0o640)
+        for path in (log, log.parent, root / "var/spool/squid"):
+            os.chown(path, 23, 23)
+
+        result = _run([tool, f"--root={root}", "--create", "squid.conf"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+        def owner(rel: str) -> tuple[int, int, int]:
+            info = (root / rel).stat()
+            return info.st_uid, info.st_gid, info.st_mode & 0o7777
+
+        self.assertEqual(owner("var/log/squid"), (990, 0, 0o770))
+        self.assertEqual(owner("var/log/squid/access.log"), (990, 990, 0o640))
+        self.assertEqual(owner("var/spool/squid"), (990, 990, 0o750))
+        self.assertFalse((root / "run/squid").exists(), "the package file still ran")
+
+
+class SquidLogrotateTest(_ToolTest):
+    """S2: denial logs keep rotating in the folder as the step leaves it."""
+
+    def _rotate(self, group: int) -> tuple[subprocess.CompletedProcess[str], Path]:
+        tool = self.need(_find("logrotate"), "logrotate", root=True)
+        root = self.tmp()
+        logs = root / "log"
+        logs.mkdir()
+        (logs / "access.log").write_text("TCP_DENIED\n", encoding="utf-8")
+        os.chown(logs / "access.log", 990, 990)
+        os.chown(logs, 990, group)
+        logs.chmod(0o770)
+        text = (SYSTEM / "logrotate" / "squid").read_text(encoding="utf-8")
+        text = text.replace("/var/log/squid/", f"{logs}/")
+        signal = "/usr/bin/systemctl kill --kill-who=main -s USR1 squid.service"
+        self.assertIn(signal, text)
+        text = text.replace(signal, f"touch {root}/signalled")
+        conf = root / "squid.logrotate"
+        conf.write_text(text, encoding="utf-8")
+        conf.chmod(0o644)
+        return _run([tool, "-f", "-s", str(root / "state"), str(conf)]), root
+
+    def test_it_rotates_and_signals(self) -> None:
+        result, root = self._rotate(group=0)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((root / "log/access.log.1").is_file(), result.stderr)
+        self.assertTrue((root / "signalled").is_file())
+
+    def test_a_folder_writable_by_another_group_would_not_rotate(self) -> None:
+        """Why the folder's group is root and not polaris-proxy."""
+        _, root = self._rotate(group=990)
+        self.assertFalse((root / "log/access.log.1").exists())
 
 
 class PostgresqlParserTest(_ToolTest):

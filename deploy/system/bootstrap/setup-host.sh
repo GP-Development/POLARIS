@@ -15,11 +15,12 @@
 #  * Blocks for your own computer, or that need a key only you hold, are printed and
 #    never executed.
 #
-# Usage: setup-host.sh [--dry-run | --verify] [--only N]
+# Usage: setup-host.sh [--dry-run | --verify] [--only N | --from N]
 set -euo pipefail
 
 MODE=interactive   # interactive | dry | verify
 ONLY=""
+FROM=""
 CUR_STEP=0
 FAILED=0
 D="$HOME/polaris-deploy/system"
@@ -30,12 +31,13 @@ say() { printf '%s\n' "$*"; }
 
 usage() {
   cat <<'USAGE'
-Usage: setup-host.sh [--dry-run | --verify] [--only N]
+Usage: setup-host.sh [--dry-run | --verify] [--only N | --from N]
 
   (no option)  show each block, ask, then run it; check its output against the runbook
   --dry-run    print every block and run nothing (works on any machine, as any user)
   --verify     run only the Verify blocks, as the runbook's Final check asks
   --only N     work on step N only
+  --from N     work on step N and every step after it (to carry on after a restart)
 
 Read docs/runbook.md first. Run the checksum check from its "Before you start" section
 by hand before the first run.
@@ -49,8 +51,13 @@ parse_args() {
       --dry-run) dry=1 ;;
       --verify) verify=1 ;;
       --only)
-        [ $# -ge 2 ] || die "--only needs a step number" 2
+        [ -n "${2-}" ] || die "--only needs a step number" 2
         ONLY=$2
+        shift
+        ;;
+      --from)
+        [ -n "${2-}" ] || die "--from needs a step number" 2
+        FROM=$2
         shift
         ;;
       -h | --help) usage; exit 0 ;;
@@ -65,6 +72,11 @@ parse_args() {
     '') ;;
     *[!0-9]*) die "--only wants a step number, got: $ONLY" 2 ;;
   esac
+  case "$FROM" in
+    '') ;;
+    *[!0-9]*) die "--from wants a step number, got: $FROM" 2 ;;
+  esac
+  if [ -n "$ONLY" ] && [ -n "$FROM" ]; then die "pick --only or --from, not both" 2; fi
 }
 
 preflight() {
@@ -217,6 +229,24 @@ ack_stop_and_check() {
   [ "$a" = second-session-ok ] || die "not confirmed; nothing further was run"
 }
 
+# A step whose check must follow a restart of the host ends the run here.
+stop_for_restart() {
+  if [ "$MODE" != interactive ]; then return 0; fi
+  say ""
+  say "Step $1 is checked after a restart. Restart this host now:"
+  say "  sudo systemctl reboot"
+  say "Log in again, then run:"
+  say "  bash \"\$HOME/polaris-deploy/system/bootstrap/setup-host.sh\" --verify --only $1"
+  say "Compare it with Expected output in docs/runbook.md yourself. When it matches, carry on:"
+  say "  bash \"\$HOME/polaris-deploy/system/bootstrap/setup-host.sh\" --from $(($1 + 1))"
+  say "(--from $(($1 + 1)) does not check step $1 for you.)"
+  if [ "$FAILED" -ne 0 ]; then
+    say "A command block failed: read the output above first."
+    exit 1
+  fi
+  exit 0
+}
+
 # ---- the steps: copied from docs/runbook.md ------------------------------------------
 
 # runbook-step: 1
@@ -353,24 +383,36 @@ RB_VERIFY_7_1
 step_8() {
   run_host 8 1 <<'RB_HOST_8_1'
 sudo dnf -y install squid
-sudo cp -p /etc/squid/squid.conf /etc/squid/squid.conf.orig
-sudo install -d -o polaris-proxy -g polaris-proxy -m 0750 /var/log/squid /var/spool/squid
-sudo chown -R polaris-proxy:polaris-proxy /var/log/squid /var/spool/squid
+sudo cp -pn /etc/squid/squid.conf /etc/squid/squid.conf.orig
+sudo cp -pn /etc/logrotate.d/squid /etc/squid/logrotate.squid.orig
+sudo install -o root -g root -m 0644 "$D/tmpfiles.d/squid.conf" /etc/tmpfiles.d/squid.conf
+sudo systemd-tmpfiles --create squid.conf
 sudo install -o root -g polaris-proxy -m 0640 "$D/squid/squid.conf" /etc/squid/squid.conf
 sudo install -d -o root -g root -m 0755 /etc/systemd/system/squid.service.d
 sudo install -o root -g root -m 0644 "$D/squid/squid.service.d/10-polaris-proxy.conf" /etc/systemd/system/squid.service.d/10-polaris-proxy.conf
-sudo restorecon -Rv /etc/squid /var/log/squid /var/spool/squid
+sudo install -o root -g root -m 0644 "$D/logrotate/squid" /etc/logrotate.d/squid
+sudo restorecon -Rv /etc/squid /var/log/squid /var/spool/squid /etc/tmpfiles.d/squid.conf /etc/logrotate.d/squid
 sudo squid -k parse -f /etc/squid/squid.conf
+sudo semodule -i "$D/selinux/polaris_squid_nnp.cil"
 sudo systemctl daemon-reload
 sudo systemctl enable --now squid
 RB_HOST_8_1
+  stop_for_restart 8
   run_verify 8 1 <<'RB_VERIFY_8_1'
+test "$(stat -c %Y /etc/tmpfiles.d/squid.conf)" -lt "$(date -d "$(uptime -s)" +%s)" && echo rebooted-since-install
+sudo stat -c '%a %U:%G %n' /run/squid /var/log/squid /var/spool/squid
+sudo stat -c '%U:%G %n' /var/log/squid/access.log /var/log/squid/cache.log
 ps -eo user:20=,comm= | awk '$2 ~ /squid/ {print $1}' | sort -u
+ps -eZ | awk '$NF ~ /squid/ {print $1}' | sort -u
+sudo semodule -l | grep -x polaris_squid_nnp
 sudo ss -H -ltn 'sport = :3128' | awk '{print $4}'
 curl -sS -o /dev/null -w 'allowed %{http_connect}\n' -x http://127.0.0.1:3128 https://api.anthropic.com/
 for url in https://example.com/ https://api.anthropic.com:8443/ https://192.0.2.1/; do curl -sS -o /dev/null -w 'denied %{http_connect}\n' -x http://127.0.0.1:3128 "$url" 2>/dev/null || true; done
 curl -sS -o /dev/null -w 'plain-http %{http_code}\n' -x http://127.0.0.1:3128 http://api.anthropic.com/
-sudo grep -c TCP_DENIED /var/log/squid/access.log
+sudo tail -n 5 /var/log/squid/access.log | grep -c TCP_DENIED
+sudo systemctl kill --kill-who=main -s USR1 squid.service
+sleep 1; systemctl is-active squid
+{ sudo logrotate -d /etc/logrotate.d/squid 2>&1 || true; } | grep -E '^(error:|considering log )' | grep -v '^error: error opening state file .*: No such file or directory$'
 sudo ausearch -m avc -ts boot 2>&1
 RB_VERIFY_8_1
 }
@@ -533,6 +575,9 @@ RB_VERIFY_14_2
 
 summary() {
   printf '\n'
+  if [ -n "$FROM" ]; then
+    say "Steps before $FROM were not run or checked by this run."
+  fi
   if [ "$MODE" = dry ]; then
     say "Dry run finished: nothing was run."
   elif [ "$FAILED" -ne 0 ]; then
@@ -550,9 +595,13 @@ main() {
   if [ -n "$ONLY" ]; then
     printf '%s\n' "$steps" | grep -qx "$ONLY" || die "no such step: $ONLY" 2
   fi
+  if [ -n "$FROM" ]; then
+    printf '%s\n' "$steps" | grep -qx "$FROM" || die "no such step: $FROM" 2
+  fi
   if [ "$MODE" != dry ]; then preflight; fi
   for n in $steps; do
     if [ -n "$ONLY" ] && [ "$n" != "$ONLY" ]; then continue; fi
+    if [ -n "$FROM" ] && [ "$n" -lt "$FROM" ]; then continue; fi
     CUR_STEP=$n
     printf '\n=== Step %s (docs/runbook.md, Step %s) ===\n' "$n" "$n"
     "step_$n"
