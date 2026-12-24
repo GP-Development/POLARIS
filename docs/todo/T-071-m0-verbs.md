@@ -1,11 +1,11 @@
 ---
 id: T-071
 title: "Decide and record the nine agent-ops verbs"
-status: not_started
+status: in_progress
 priority: P0
 produces: [docs/adr/README.md]
 blocked_by: [T-029]
-updated: 2026-12-02
+updated: 2026-12-24
 roadmap: "M0 — Hardening / Ops agent"
 ---
 

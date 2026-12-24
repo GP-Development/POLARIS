@@ -15,7 +15,7 @@ generated_by: scripts/docsync.py
 
 The work tracker. One file per item under `docs/todo/`; edit the item, never this page. Create items with `python3 scripts/docsync.py new-todo <slug> --title "..." --priority P2`. Ids are permanent: a bad idea becomes `dropped` with a `## Why dropped`, never a deletion. Each item points at a section of the reference plan (`docs/plan/roadmap.md`) or says `none`.
 
-not_started: 335 · in_progress: 2 · blocked: 0 · in_review: 8 · done: 45 · dropped: 0
+not_started: 334 · in_progress: 3 · blocked: 0 · in_review: 8 · done: 45 · dropped: 0
 
 Last update: 2026-12-24
 
@@ -87,7 +87,7 @@ Last update: 2026-12-24
 | [T-067](T-067-m0-policy-install.md) | Install CODEOWNERS and policy.yml in each managed repo | not_started | P0 | 2026-12-02 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-069](T-069-m0-mergemode-key.md) | Add the merge_mode key to config.example.toml | not_started | P0 | 2026-12-17 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-070](T-070-m0-mergemode-set.md) | Record merge_mode for each managed repo in instance config | not_started | P0 | 2026-12-02 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
-| [T-071](T-071-m0-verbs.md) | Decide and record the nine agent-ops verbs | not_started | P0 | 2026-12-02 | M0 — Hardening / Ops agent |
+| [T-071](T-071-m0-verbs.md) | Decide and record the nine agent-ops verbs | in_progress | P0 | 2026-12-24 | M0 — Hardening / Ops agent |
 | [T-072](T-072-m0-agentops.md) | Write the agent-ops script with a case over the nine verbs | not_started | P0 | 2026-12-02 | M0 — Hardening / Ops agent |
 | [T-073](T-073-m0-agentops-install.md) | Install agent-ops root-owned in a root-owned folder | not_started | P0 | 2026-12-02 | M0 — Hardening / Ops agent |
 | [T-074](T-074-m0-sudoers.md) | Write the nine sudoers lines for ops-agent | not_started | P0 | 2026-12-02 | M0 — Hardening / Ops agent |
