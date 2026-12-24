@@ -1,5 +1,5 @@
 ---
-id: T-391
+id: T-392
 title: "Restrict the ops-agent shell and outbound network"
 status: not_started
 priority: P1
@@ -9,7 +9,7 @@ updated: 2026-12-24
 roadmap: "M0 — Hardening / Ops agent"
 ---
 
-# T-391 — Restrict the ops-agent shell and outbound network
+# T-392 — Restrict the ops-agent shell and outbound network
 
 ## Goal
 
