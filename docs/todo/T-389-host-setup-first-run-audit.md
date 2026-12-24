@@ -1,0 +1,41 @@
+---
+id: T-389
+title: "Audit the host setup code for first-run failures on a real RHEL-compatible 9 host"
+status: in_review
+priority: P0
+produces: [docs/adr/0018-polkit-check-as-root.md, docs/runbook.md, docs/security/controls.md]
+blocked_by: []
+updated: 2026-12-24
+roadmap: "M0 — Hardening"
+---
+
+# T-389 — Audit the host setup code for first-run failures on a real RHEL-compatible 9 host
+
+## Goal
+
+The owner can run the M0 host setup on a real RHEL-compatible 9 host without a step failing for a reason the repository could have caught, and each kind of failure found has a test where one is possible.
+
+## Who does it
+
+**Both**
+
+- Claude Code: audits every command, Verify block and installed file, writes the tests first, then the fixes and docs.
+- Owner: approves the plan, copies the files to the host, runs the checks by hand and merges.
+
+## Definition of done
+
+- [x] The owner has a table of findings, each marked reproduced or read only.
+- [x] The owner has approved the plan.
+- [x] Each approved fix has a test that fails without it, or a stated reason why no test can.
+- [ ] The checksum list and the re-copy steps work on a host that has run some steps already.
+- [ ] The owner has run the changed checks on a real host.
+- [ ] Every path in `produces` exists and none is a `stub` or `draft`.
+- [ ] Every doc in `produces` has been re-read and reviewed.
+- [ ] `python3 scripts/docsync.py check` passes.
+
+## Notes
+
+- Audit only until the owner approves the plan. T-388 (step 10 order) is not fixed here unless the owner says so.
+- Security invariant(s): S1, S2, S9, S11.
+- Plan approved 2026-12-24. Not done on purpose: F10 (a squid update may reset the owner of
+  `squid.conf`; not confirmed on a host) and T-388.
