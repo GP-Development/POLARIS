@@ -1,7 +1,7 @@
 ---
 id: T-076
 title: "Write the snippet-message format in docs/ops-agent.md"
-status: in_progress
+status: in_review
 priority: P0
 produces: [docs/ops-agent.md, tests/unit/test_runbook_structure.py]
 blocked_by: [T-071]

@@ -18,7 +18,7 @@ the commands. Sections are added as the build steps land.
 This section covers the Stage P host checks and the first part of M0 in
 `docs/plan/roadmap.md`: users, folders, SSH, firewall, automatic-update policy,
 PostgreSQL, the egress proxy, the egress firewall rule, the job sandbox unit, the
-pinned Claude Code install and the agent's one-time login. It works
+pinned Claude Code install, the agent's one-time login and the ops agent's fixed commands. It works
 on any provider. It contains nothing about one provider.
 
 You do every step yourself, as **admin**, over SSH. An agent never holds a sudo shell on
@@ -405,7 +405,10 @@ The last command exits 1 when a reboot is needed; the line above treats only tha
 If it says a reboot is needed, reboot now, before any hardening, then log
 in again with the admin key from step 3 and set `D` again.
 
-After every future `dnf upgrade`: run again the Verify commands of steps 7 to 14.
+After every future `dnf upgrade`: run again the Verify commands of steps 7 to 14, 17 and 18.
+
+The ops agent can install security updates only with a permit that you make (step 17,
+ADR 0023). The rules above still apply: take a snapshot first and check the result.
 
 **Verify**
 
@@ -988,7 +991,7 @@ key, and no other key, able to open that account. The key line starts with
 `restrict,pty`: `restrict` turns off port forwarding, agent forwarding, X11 and any
 start-up script, and `pty` gives back a terminal. Without `restrict`, the key could open
 tunnels into the host. The sudo rules and the `agent-ops` script that decide what the
-account may do come in a later step. Until then `ops-agent` has no `sudo` at all.
+account may do come in steps 17 and 18. Until step 18 `ops-agent` has no `sudo` at all.
 
 The key must be present in no other authorized_keys file on the host. And ops-agent must
 not be able to add keys to itself: the home folder, `.ssh` and `authorized_keys` are owned
@@ -1074,6 +1077,9 @@ Reading it: the modes and owners are root-owned; the key line starts with
 `restrict,pty`; the key data appears in exactly one file (the search found only that
 one); `ops-agent` has no `sudo` yet; the ops-agent key opens ops-agent; the admin key is
 refused for ops-agent; and the ops-agent key is refused for admin (the two `1` lines).
+
+After step 18, the `User ops-agent is not allowed to run sudo` line is replaced by the
+nine lines shown there.
 
 **Undo**
 
@@ -1321,7 +1327,7 @@ falls back to its default, which for a service account with no login session is 
 The rule never says "no" itself, so it cannot override a rule you add on purpose later.
 
 This protects the host from a buggy or compromised orchestrator (invariants S1 and S11, the
-"who may start units" half; the `sudoers` half is a later step). Without it, `polaris` would
+"who may start units" half; the `sudoers` half is step 18). Without it, `polaris` would
 need `sudo` or a broad rule to run a job, and could then start, stop or reload any unit on
 the machine. The file is owned by root with mode 0644, so only root can change it. The rules
 folder belongs to `polkitd` with mode 0700 on CentOS Stream 9, so `polaris` cannot even read
@@ -1661,10 +1667,205 @@ from your Claude account settings and log in again.
 sudo -u claude-svc -H sh -c 'cd && HTTPS_PROXY=http://127.0.0.1:3128 claude auth logout'
 ```
 
+### Step 17 — Install the agent-ops script and its log limits
+
+**What and why**
+
+`agent-ops` is the only thing the ops agent may run as root (step 18 adds the permission).
+It accepts exactly one of nine words and runs a fixed set of commands for it (ADR 0023,
+invariant S11). The ops agent is an AI that reads logs, and text in a log can try to steer
+it. This script limits what a steered agent can do as root. It is owned by root, in a
+folder only root can write, so the agent cannot change what it is allowed to run.
+
+This step also installs two limits that `rotate-logs` applies:
+
+- The journal becomes persistent (it survives a restart) and is capped at 500 MB. Older
+  records are deleted to stay under it, including old `sudo` records.
+- `/var/log/polaris/` is rotated as the user `polaris`, never as root.
+
+Nothing here gives `ops-agent` any new right. That is step 18.
+
+**Commands (run as admin)**
+
+```bash
+sudo dnf -y install logrotate
+sudo install -d -o root -g root -m 0755 /usr/local/lib/agent-ops
+sudo install -o root -g root -m 0755 "$D/agent-ops/agent-ops" /usr/local/lib/agent-ops/agent-ops
+sudo install -d -o root -g root -m 0755 /etc/systemd/journald.conf.d
+sudo install -o root -g root -m 0644 "$D/journald/10-polaris.conf" /etc/systemd/journald.conf.d/10-polaris.conf
+sudo install -o root -g root -m 0644 "$D/logrotate/polaris" /etc/logrotate.d/polaris
+sudo restorecon -Rv /usr/local/lib/agent-ops /etc/systemd/journald.conf.d /etc/logrotate.d/polaris
+sudo systemctl restart systemd-journald
+sudo journalctl --flush
+```
+
+Then set how long job folders are kept. Replace `<retention-days>` with a whole number of
+days from 1 to 3650, taken from your private plan. Until this file exists, `clean-jobs`
+deletes nothing:
+
+```bash
+printf '%s\n' '<retention-days>' | sudo tee /etc/polaris/agent-ops.clean-jobs-days
+sudo chown root:root /etc/polaris/agent-ops.clean-jobs-days
+sudo chmod 0644 /etc/polaris/agent-ops.clean-jobs-days
+```
+
+**Verify**
+
+```bash
+sudo stat -c '%a %U:%G %n' /usr/local/lib/agent-ops /usr/local/lib/agent-ops/agent-ops /etc/logrotate.d/polaris /etc/systemd/journald.conf.d/10-polaris.conf
+sudo -u ops-agent test -w /usr/local/lib/agent-ops/agent-ops; echo "agent can change it: exit $?"
+sudo /usr/local/lib/agent-ops/agent-ops deploy-status
+sudo /usr/local/lib/agent-ops/agent-ops status
+sudo /usr/local/lib/agent-ops/agent-ops nonsense 2>/dev/null; echo "unknown verb: exit $?"
+sudo logrotate -d /etc/logrotate.d/polaris >/dev/null 2>&1; echo "logrotate reads it: exit $?"
+sudo test -d /var/log/journal && echo journal-is-persistent
+sudo dnf -q '--setopt=*.gpgkey=' config-manager --dump '*' | grep '^gpgkey' | sort -u | sed 's/.*/key setting: [&]/'
+sudo ausearch -m avc -ts boot 2>&1
+```
+
+**Expected output**
+
+```text
+755 root:root /usr/local/lib/agent-ops
+755 root:root /usr/local/lib/agent-ops/agent-ops
+644 root:root /etc/logrotate.d/polaris
+644 root:root /etc/systemd/journald.conf.d/10-polaris.conf
+agent can change it: exit 1
+deployed commit: not built yet (M2)
+last deploy result: not built yet (M2)
+deploy.hold: not built yet (M2)
+<unit states, disk use and memory use>
+unknown verb: exit 64
+logrotate reads it: exit 0
+journal-is-persistent
+key setting: [gpgkey = ]
+<no matches>
+```
+
+The `status` lines show `squid.service` and `postgresql.service` as `active`, and
+`polaris.service` as `not-found` until M2. The `key setting` line shows that the option
+`security-updates` uses really empties the list of signing keys, so `dnf -y` has none to
+import. Its exact form is from memory and has not been seen on a host: if it differs, stop
+and do not use `security-updates` until it is understood.
+
+**Giving an update permit**
+
+`security-updates` installs nothing without a permit that only you can make. When you want
+the ops agent to install security updates, take a snapshot, then run:
+
+```bash
+sudo install -o root -g root -m 0600 /dev/null /etc/polaris/agent-ops.permit-security-updates
+```
+
+It works once and lasts 60 minutes. To withdraw it, delete the file. After an update, run
+the Verify commands of steps 7 to 14, 17 and 18, and restart the host if Squid changed.
+
+**Undo**
+
+```bash
+sudo rm -rf /usr/local/lib/agent-ops
+sudo rm -f /etc/logrotate.d/polaris /etc/systemd/journald.conf.d/10-polaris.conf
+sudo rm -f /etc/polaris/agent-ops.clean-jobs-days /etc/polaris/agent-ops.permit-security-updates
+sudo systemctl restart systemd-journald
+```
+
+Remove step 18's file first if you installed it. Records already deleted by the cap do not
+come back.
+
+### Step 18 — Add the sudoers file (nine verbs and nothing else)
+
+**What and why**
+
+This gives `ops-agent` the right to run `agent-ops` as root with one of nine words, and no
+other command (invariant S11). There is one line per word and no wildcard, so `sudo` itself
+refuses any other argument. No password is asked, because the account's password is locked.
+
+What it does not limit: `ops-agent` still has an ordinary shell and open outbound network
+(ADR 0023). This step only decides what runs as root.
+
+**STOP AND CHECK**
+
+A broken file in `/etc/sudoers.d` can stop `sudo` for everyone, the admin included. Before
+you run this: open a second session as admin, run `sudo -i` in it, and leave that root
+shell open until Verify passes. From it you can delete the file. Know how to reach the host
+from your provider's console as well. The command installs the file only if `visudo`
+accepts it.
+
+**Commands (run as admin)**
+
+```bash
+sudo grep -n '^[#@]includedir /etc/sudoers.d' /etc/sudoers
+sudo visudo -cf "$D/sudoers/polaris-ops-agent" && sudo install -o root -g root -m 0440 "$D/sudoers/polaris-ops-agent" /etc/sudoers.d/polaris-ops-agent
+sudo restorecon -v /etc/sudoers.d/polaris-ops-agent
+```
+
+**Verify**
+
+On the host:
+
+```bash
+sudo visudo -c
+id -nG ops-agent
+sudo stat -c '%a %U:%G %n' /etc/sudoers.d/polaris-ops-agent
+sudo -l -U ops-agent
+```
+
+From your computer:
+
+```bash
+ssh -i ~/.ssh/example-host-ops-agent -o IdentitiesOnly=yes ops-agent@example-host 'sudo -n /usr/local/lib/agent-ops/agent-ops deploy-status'
+ssh -i ~/.ssh/example-host-ops-agent -o IdentitiesOnly=yes ops-agent@example-host 'sudo -n /usr/local/lib/agent-ops/agent-ops deploy-status extra' 2>&1
+ssh -i ~/.ssh/example-host-ops-agent -o IdentitiesOnly=yes ops-agent@example-host 'sudo -n /usr/bin/id' 2>&1
+```
+
+On Windows (PowerShell):
+
+```powershell
+ssh -i "$HOME\.ssh\example-host-ops-agent" -o IdentitiesOnly=yes ops-agent@example-host 'sudo -n /usr/local/lib/agent-ops/agent-ops deploy-status'
+ssh -i "$HOME\.ssh\example-host-ops-agent" -o IdentitiesOnly=yes ops-agent@example-host 'sudo -n /usr/local/lib/agent-ops/agent-ops deploy-status extra' 2>&1
+ssh -i "$HOME\.ssh\example-host-ops-agent" -o IdentitiesOnly=yes ops-agent@example-host 'sudo -n /usr/bin/id' 2>&1
+```
+
+**Expected output**
+
+```text
+/etc/sudoers: parsed OK
+/etc/sudoers.d/polaris-ops-agent: parsed OK
+ops-agent
+440 root:root /etc/sudoers.d/polaris-ops-agent
+<the defaults for ops-agent, then these nine lines and no other>
+    (root) NOPASSWD: /usr/local/lib/agent-ops/agent-ops status
+    (root) NOPASSWD: /usr/local/lib/agent-ops/agent-ops restart-polaris
+    (root) NOPASSWD: /usr/local/lib/agent-ops/agent-ops restart-proxy
+    (root) NOPASSWD: /usr/local/lib/agent-ops/agent-ops restart-postgres
+    (root) NOPASSWD: /usr/local/lib/agent-ops/agent-ops rotate-logs
+    (root) NOPASSWD: /usr/local/lib/agent-ops/agent-ops clean-jobs
+    (root) NOPASSWD: /usr/local/lib/agent-ops/agent-ops security-updates
+    (root) NOPASSWD: /usr/local/lib/agent-ops/agent-ops disk-report
+    (root) NOPASSWD: /usr/local/lib/agent-ops/agent-ops deploy-status
+deployed commit: not built yet (M2)
+last deploy result: not built yet (M2)
+deploy.hold: not built yet (M2)
+sudo: a password is required
+sudo: a password is required
+```
+
+`visudo -c` may list other files too; every line must say `parsed OK`.
+
+The last two lines are refusals: an extra argument, and another command. The exact refusal
+words can differ. If `id -nG` shows any other group, such as `wheel`, or `sudo -l` shows
+any other line, stop: something else gives the account more rights.
+
+**Undo**
+
+```bash
+sudo rm /etc/sudoers.d/polaris-ops-agent
+```
+
 ### Final check
 
 Run each step's Verify again, in order, and compare with its Expected output. Do this
-once after step 16, and again after every future `dnf upgrade` (steps 7 to 14 first,
+once after step 18, and again after every future `dnf upgrade` (steps 7 to 14 first,
 because those packages can change the cage), and after any reboot. Check once a month
 that your snapshot still exists and that you know how to restore it.
 
@@ -1683,9 +1884,7 @@ These belong to later steps. Each points to its line in `docs/plan/roadmap.md`:
 
 | Item | Where in the roadmap |
 | --- | --- |
-| `agent-ops` script, root-owned, a `case` over nine verbs | M0, "Ops agent", first item |
-| The nine `sudoers` lines for `ops-agent` | M0, "Ops agent", second item |
-| Snippet-message format in `docs/ops-agent.md` | M0, "Ops agent", third item |
+| Limiting the `ops-agent` shell and outbound network | Not in the roadmap; tracked as a TODO (ADR 0023) |
 | Starting `polaris-job@<job-id>`: the real `ExecStart` (the job runner) and each job's folder; the unit file itself is step 13 | M1, build steps 4 and 5 |
 | Adding `polaris.service` restart to the polkit rule (the rule itself is step 14) | M0, "Egress proxy and job unit", fourth item, "from M2" (T-056) |
 | `CODEOWNERS`, `policy.yml`, `gitleaks`, `merge_mode` (in each managed repo) | M0, "GitHub and repo controls" |

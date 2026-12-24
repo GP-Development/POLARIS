@@ -18,6 +18,7 @@ Built from each document's front matter. Do not edit between the markers.
 - [CLAUDE.md: working rules](CLAUDE.md): Rules for every Claude Code session: scope, security, code style, documentation duties and git workflow
 - [Data flow](docs/architecture/data-flow.md): How tasks, jobs, files and records move, and which flows are actually built
 - [Keystone: documentation system specification](docs/documentation-system.md): The rules, file formats, checks and automation of the documentation engine
+- [Ops agent messages](docs/ops-agent.md): The format of every message the ops agent sends, with one example per verb
 - [Private plan template](docs/templates/private-plan.example.md): What a private plan holds, as a template to copy outside the repository
 - [POLARIS build roadmap](docs/plan/roadmap.md): The reference build plan: stages, steps and exit tests (frozen; progress lives in docs/todo)
 - [Runbook](docs/runbook.md): How the owner sets up, hardens and recovers the host, step by step

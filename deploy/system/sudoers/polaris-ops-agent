@@ -1,0 +1,24 @@
+# POLARIS: the sudo rights of ops-agent.   [privileged file]
+# Installed to /etc/sudoers.d/polaris-ops-agent (root:root 0440) by docs/runbook.md,
+# "Host hardening (M0)", step 18. Check it with `visudo -cf` before installing: a broken
+# file here can stop sudo for everyone. Keep the installed name free of dots, because
+# sudo skips such files.
+#
+# Serves: S11 (the ops agent runs only the fixed agent-ops verbs). Nine lines, each with
+# its exact argument and no wildcard, so sudo itself refuses any other argument. NOPASSWD
+# is needed because the account's password is locked. Behaviour: ADR 0023.
+#
+# env_reset and !setenv stop the caller passing variables to the script. use_pty stops a
+# command from typing into the caller's terminal. secure_path fixes where sudo looks.
+Defaults:ops-agent env_reset, !setenv, use_pty
+Defaults:ops-agent secure_path="/usr/sbin:/usr/bin"
+
+ops-agent ALL=(root) NOPASSWD: /usr/local/lib/agent-ops/agent-ops status
+ops-agent ALL=(root) NOPASSWD: /usr/local/lib/agent-ops/agent-ops restart-polaris
+ops-agent ALL=(root) NOPASSWD: /usr/local/lib/agent-ops/agent-ops restart-proxy
+ops-agent ALL=(root) NOPASSWD: /usr/local/lib/agent-ops/agent-ops restart-postgres
+ops-agent ALL=(root) NOPASSWD: /usr/local/lib/agent-ops/agent-ops rotate-logs
+ops-agent ALL=(root) NOPASSWD: /usr/local/lib/agent-ops/agent-ops clean-jobs
+ops-agent ALL=(root) NOPASSWD: /usr/local/lib/agent-ops/agent-ops security-updates
+ops-agent ALL=(root) NOPASSWD: /usr/local/lib/agent-ops/agent-ops disk-report
+ops-agent ALL=(root) NOPASSWD: /usr/local/lib/agent-ops/agent-ops deploy-status

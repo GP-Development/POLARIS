@@ -1,0 +1,16 @@
+# POLARIS log rotation for /var/log/polaris.   [privileged file]
+# Installed to /etc/logrotate.d/polaris by docs/runbook.md, "Host hardening (M0)", step 17.
+# The daily logrotate timer reads it, and so does `agent-ops rotate-logs`.
+#
+# Supports S11 (ADR 0023). `su polaris polaris` matters: the folder is writable by
+# polaris, so rotating it as root would let a planted link aim root at another file.
+/var/log/polaris/*.log {
+    su polaris polaris
+    weekly
+    maxsize 100M
+    rotate 5
+    compress
+    delaycompress
+    notifempty
+    missingok
+}

@@ -790,6 +790,61 @@ class SquidLogrotateTest(_ToolTest):
         self.assertFalse((root / "log/access.log.1").exists())
 
 
+class SudoersParserTest(_ToolTest):
+    """S11: sudo's own parser reads the file as nine commands for ops-agent, as root.
+
+    It reads the file only. It does not show what `sudo -l` says on the host, where other
+    rules or group membership could add rights (runbook step 18).
+    """
+
+    FILE = SYSTEM / "sudoers" / "polaris-ops-agent"
+
+    def test_visudo_accepts_it(self) -> None:
+        tool = self.need(_find("visudo"), "visudo")
+        copy = self.tmp() / "polaris-ops-agent"
+        copy.write_text(self.FILE.read_text(encoding="utf-8"), encoding="utf-8")
+        copy.chmod(0o440)
+        result = _run([tool, "-c", "-s", "-f", str(copy)])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_the_parsed_policy_is_nine_commands_for_one_user(self) -> None:
+        tool = self.need(_find("cvtsudoers"), "cvtsudoers")
+        result = _run([tool, "-f", "json", str(self.FILE)])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        policy = json.loads(result.stdout)
+        commands: list[str] = []
+        for spec in policy["User_Specs"]:
+            self.assertEqual(spec["User_List"], [{"username": "ops-agent"}])
+            for part in spec["Cmnd_Specs"]:
+                self.assertEqual(part["runasusers"], [{"username": "root"}])
+                self.assertIn({"authenticate": False}, part["Options"])
+                commands += [c["command"] for c in part["Commands"]]
+        self.assertEqual(len(commands), 9)
+        self.assertEqual(len(set(commands)), 9)
+        for command in commands:
+            self.assertRegex(command, r"^/usr/local/lib/agent-ops/agent-ops [a-z-]+$")
+
+
+class PolarisLogrotateTest(_ToolTest):
+    """S11 support: the file rotate-logs runs is accepted by logrotate."""
+
+    def test_logrotate_reads_it(self) -> None:
+        tool = self.need(_find("logrotate"), "logrotate", root=True)
+        root = self.tmp()
+        logs = root / "log"
+        logs.mkdir()
+        (logs / "example.log").write_text("x\n", encoding="utf-8")
+        text = (SYSTEM / "logrotate" / "polaris").read_text(encoding="utf-8")
+        # The test host has no polaris user; the `su` line is checked statically.
+        text = text.replace("su polaris polaris", "su root root")
+        conf = root / "polaris.logrotate"
+        conf.write_text(text.replace("/var/log/polaris/", f"{logs}/"), "utf-8")
+        conf.chmod(0o644)
+        result = _run([tool, "-d", "-s", str(root / "state"), str(conf)])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotRegex(result.stderr, r"(?m)^error:(?!.*state file)")
+
+
 class PostgresqlParserTest(_ToolTest):
     def test_postgresql_loads_hba_ident_and_role_sql(self) -> None:
         initdb = self.need(_pg_bin("initdb"), "initdb", root=True)

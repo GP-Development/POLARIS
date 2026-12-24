@@ -1,7 +1,7 @@
 ---
 id: T-074
 title: "Write the nine sudoers lines for ops-agent"
-status: in_progress
+status: in_review
 priority: P0
 produces: [deploy/system/sudoers/polaris-ops-agent, tests/unit/test_host_config_parsers.py, docs/security/controls.md]
 blocked_by: [T-072]

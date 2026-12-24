@@ -54,14 +54,14 @@
       "verified_against": {}
     },
     "data-flow": {
-      "fingerprint": "e2bb529426d3b419",
+      "fingerprint": "9c8b5e5916dcd45b",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-24",
-        "note": "Re-read the whole page; updated the login and polkit sentences to the owner's 2026-12-24 host report. Flows otherwise match deploy/system."
+        "note": "Added the ops agent flow and checked it against the script, sudoers file and ADR 0023. Not installed or proven on a host."
       },
       "path": "docs/architecture/data-flow.md",
-      "reviewed_fingerprint": "e2bb529426d3b419",
+      "reviewed_fingerprint": "9c8b5e5916dcd45b",
       "verified_against": {
         "path:deploy/system/nftables/**": "f2be831dc052b5e8",
         "path:deploy/system/polkit/**": "415d1a40e3783138",
@@ -84,6 +84,20 @@
         "path:scripts/docsync.py": "1a28782d2775e506",
         "path:scripts/hooks/**": "8da1792830ee09d0",
         "path:tests/unit/test_docsync.py": "f6f3718544b820a1"
+      }
+    },
+    "ops-agent": {
+      "fingerprint": "895fd11be40d1387",
+      "last_review": {
+        "by": "claude-code",
+        "date": "2026-12-24",
+        "note": "Checked the nine examples against the verbs in agent-ops and ADR 0023, including the permit command and what has no undo."
+      },
+      "path": "docs/ops-agent.md",
+      "reviewed_fingerprint": "895fd11be40d1387",
+      "verified_against": {
+        "path:deploy/system/agent-ops/**": "12874351b6d9b9d8",
+        "path:deploy/system/sudoers/**": "72313563b3caf699"
       }
     },
     "private-plan-template": {
@@ -120,20 +134,20 @@
       "verified_against": {}
     },
     "runbook": {
-      "fingerprint": "1d3689e3a89622e9",
+      "fingerprint": "5fd564a7f9dff34c",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-24",
-        "note": "Only change since the full read earlier this session is one step 16 sentence recording the owner's 2026-12-24 host result; deploy/system/** unchanged."
+        "note": "Checked stale deploy/system/**: the new agent-ops, sudoers, journald and logrotate files against new steps 17 and 18, paths, modes and verbs; updated steps 4 and 11, step 14 wording, Final check and Not in this step. Host behaviour is not verified."
       },
       "path": "docs/runbook.md",
-      "reviewed_fingerprint": "1d3689e3a89622e9",
+      "reviewed_fingerprint": "5fd564a7f9dff34c",
       "verified_against": {
-        "path:deploy/system/**": "d3c540a192918d57"
+        "path:deploy/system/**": "549e4fae6fe52df1"
       }
     },
     "security": {
-      "fingerprint": "7651e2c1530399f1",
+      "fingerprint": "a6b052a8ad844f21",
       "last_review": {
         "by": "bootstrap",
         "date": "2026-12-02",
@@ -144,14 +158,14 @@
       "verified_against": {}
     },
     "security-controls": {
-      "fingerprint": "8950e4945c4301c0",
+      "fingerprint": "409a4f42cde8dd69",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-24",
-        "note": "Re-read the whole register against the repo after PR 24; updated rows for steps 8, 14 and 16 to say what the owner reported verified on 2026-12-24. Host not seen by Claude Code."
+        "note": "Added the Ops agent rows and fixed the ops-agent key row; checked each cited test exists and what it covers. Nothing is proven on a host."
       },
       "path": "docs/security/controls.md",
-      "reviewed_fingerprint": "8950e4945c4301c0",
+      "reviewed_fingerprint": "409a4f42cde8dd69",
       "verified_against": {
         "path:.claude/settings.json": "4b35b8a2de653af1",
         "path:.github/workflows/**": "e333a833e3b06615",
@@ -563,7 +577,8 @@
     "T-387",
     "T-388",
     "T-389",
-    "T-390"
+    "T-390",
+    "T-391"
   ],
   "updated": "2026-12-24",
   "version": 2

@@ -16,6 +16,7 @@ import subprocess
 import unittest
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import ClassVar
 
 REPO = Path(__file__).resolve().parents[2]
 RUNBOOK = REPO / "docs" / "runbook.md"
@@ -26,6 +27,7 @@ LOCKOUT_TITLES = (
     "firewall",
     "nftables",
     "sshd",
+    "sudoers",
 )  # words in a step title that need STOP AND CHECK
 
 # Provider names must never appear: the runbook is provider-neutral.
@@ -463,6 +465,50 @@ class RunbookContentTest(unittest.TestCase):
         ):
             self.assertIn(item, self.section)
         self.assertRegex(self.section, r"docs/plan/roadmap\.md")
+
+
+OPS_DOC = REPO / "docs" / "ops-agent.md"
+OPS_VERBS = (
+    "status",
+    "restart-polaris",
+    "restart-proxy",
+    "restart-postgres",
+    "rotate-logs",
+    "clean-jobs",
+    "security-updates",
+    "disk-report",
+    "deploy-status",
+)
+
+
+class OpsAgentMessageTest(unittest.TestCase):
+    """S11 support: every ops-agent message says what, why, the commands and the undo."""
+
+    HEADINGS: ClassVar[list[str]] = ["What", "Why", "Commands", "Undo"]
+
+    def _examples(self) -> dict[str, str]:
+        text = OPS_DOC.read_text(encoding="utf-8")
+        chunks = re.split(r"^### Example: ", text, flags=re.MULTILINE)[1:]
+        return {c.partition("\n")[0].strip(" `"): c for c in chunks}
+
+    def test_there_is_one_example_per_verb(self) -> None:
+        self.assertEqual(sorted(self._examples()), sorted(OPS_VERBS))
+
+    def test_each_example_has_the_four_headings_in_order(self) -> None:
+        for verb, body in self._examples().items():
+            with self.subTest(verb=verb):
+                labels = list(re.finditer(r"^\*\*([A-Za-z]+)\*\*$", body, re.MULTILINE))
+                self.assertEqual([m[1] for m in labels], self.HEADINGS)
+                ends = [m.start() for m in labels[1:]] + [len(body)]
+                for label, end in zip(labels, ends, strict=True):
+                    self.assertTrue(body[label.end() : end].strip(), label[1])
+
+    def test_each_example_runs_exactly_its_own_verb(self) -> None:
+        command = "sudo /usr/local/lib/agent-ops/agent-ops "
+        for verb, body in self._examples().items():
+            with self.subTest(verb=verb):
+                found = re.findall(rf"^{re.escape(command)}(.*)$", body, re.MULTILINE)
+                self.assertEqual(found, [verb])
 
 
 if __name__ == "__main__":

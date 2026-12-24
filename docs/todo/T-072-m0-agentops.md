@@ -1,7 +1,7 @@
 ---
 id: T-072
 title: "Write the agent-ops script with a case over the nine verbs"
-status: in_progress
+status: in_review
 priority: P0
 produces: [deploy/system/agent-ops/agent-ops, tests/unit/test_agent_ops.py, docs/security/controls.md]
 blocked_by: [T-071]

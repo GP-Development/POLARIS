@@ -211,6 +211,7 @@ BASE_COMMANDS = frozenset(
         "logrotate",
         "chk",
         "sshd",
+        "visudo",  # part of the sudo package
     ]
 )
 # command -> the package a step must install first
