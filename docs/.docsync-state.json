@@ -142,14 +142,14 @@
       "verified_against": {}
     },
     "security-controls": {
-      "fingerprint": "8950e4945c4301c0",
+      "fingerprint": "5b8e0a1c8ab06847",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-24",
-        "note": "Re-read the whole register against the repo after PR 24; updated rows for steps 8, 14 and 16 to say what the owner reported verified on 2026-12-24. Host not seen by Claude Code."
+        "note": "Re-read the whole register. Added a row for the pre-commit hook git mode (100755) and its test HookExecutableTest; checked the index mode and the test. Checked no other row is changed by this work. Host claims not re-verified."
       },
       "path": "docs/security/controls.md",
-      "reviewed_fingerprint": "8950e4945c4301c0",
+      "reviewed_fingerprint": "5b8e0a1c8ab06847",
       "verified_against": {
         "path:.claude/settings.json": "4b35b8a2de653af1",
         "path:.github/workflows/**": "e333a833e3b06615",
@@ -158,14 +158,14 @@
       }
     },
     "session-loop": {
-      "fingerprint": "3baf10e60c5f1a1c",
+      "fingerprint": "dce3d636e04581fc",
       "last_review": {
         "by": "claude-code",
-        "date": "2026-12-02",
-        "note": "Re-read the session loop against scripts/hooks/**: the hook still installs via core.hooksPath scripts/hooks and now also runs docsync check --staged; added a paragraph saying so and pointing at the STALE review rules."
+        "date": "2026-12-24",
+        "note": "Re-read the whole doc against scripts/hooks/pre-commit (now tracked 100755). Removed the chmod +x setup line and added the one-time pull note, tried in a scratch clone."
       },
       "path": "docs/process/session-loop.md",
-      "reviewed_fingerprint": null,
+      "reviewed_fingerprint": "dce3d636e04581fc",
       "verified_against": {
         "path:scripts/hooks/**": "8da1792830ee09d0"
       }
@@ -561,7 +561,8 @@
     "T-387",
     "T-388",
     "T-389",
-    "T-390"
+    "T-390",
+    "T-391"
   ],
   "updated": "2026-12-24",
   "version": 2

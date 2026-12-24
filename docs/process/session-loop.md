@@ -24,10 +24,13 @@ is building.
 
 ```bash
 git config core.hooksPath scripts/hooks          # S12 identity check
-chmod +x scripts/hooks/pre-commit                 # needed on Linux/macOS
 mkdir -p ~/.config/polaris
 $EDITOR ~/.config/polaris/denylist.txt            # real names, hosts, IDs; one per line
 ```
+
+The hook is tracked as executable, so no `chmod` is needed. In an older clone where you ran
+`chmod +x` by hand, the pull that brings in the tracked mode may stop with "local changes would
+be overwritten". Run `git -c core.fileMode=false pull` for that one pull.
 
 The denylist lives outside the repo on purpose: it is a list of exactly the things that
 must never be committed.

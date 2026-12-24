@@ -84,6 +84,29 @@ class GitignoreTest(unittest.TestCase):
         self.assertEqual(bad, [], "tracked env files must be named .env.example")
 
 
+class HookExecutableTest(unittest.TestCase):
+    """S12: git skips a hook that is not executable. It prints a hint and commits anyway.
+
+    The index is checked, not the file on disk: the tracked mode is what a new clone gets.
+    """
+
+    def test_pre_commit_hook_is_tracked_as_executable(self) -> None:
+        out = subprocess.run(
+            ["git", "-c", "core.fsmonitor=false", "ls-files", "-s", "--", "scripts/hooks/pre-commit"],
+            cwd=REPO,
+            capture_output=True,
+            check=True,
+            shell=False,
+            timeout=30,
+        ).stdout.decode("utf-8")
+        self.assertTrue(out, "scripts/hooks/pre-commit is not tracked")
+        self.assertEqual(
+            out.split()[0],
+            "100755",
+            "git would skip the S12 hook; run: git update-index --chmod=+x scripts/hooks/pre-commit",
+        )
+
+
 class PrivatePlanTemplateTest(unittest.TestCase):
     """T-384 / S12: the template is tracked; a filled-in copy can never be committed."""
 
