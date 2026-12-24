@@ -16,7 +16,8 @@
     "0014",
     "0015",
     "0016",
-    "0017"
+    "0017",
+    "0018"
   ],
   "adrs": {
     "0001": "77eb3150bf8d72c8",
@@ -113,16 +114,16 @@
       "verified_against": {}
     },
     "runbook": {
-      "fingerprint": "213fbcb0132a71ac",
+      "fingerprint": "199eb25420381d8d",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-24",
-        "note": "deploy/system/**: only bootstrap/setup-host.sh changed (run_check for Verify blocks, no exit-status verdict, --verify summary). Re-read 'Run the steps with the script' against it and updated it; no command or Verify block changed (sync tests pass)."
+        "note": "Re-read against deploy/system/**: only bootstrap/setup-host.sh changed. Its command and Verify blocks match the runbook (sync tests); script section updated for the step 4 reboot stop and --verify skipping check B; step 9 zone text corrected. No host run."
       },
       "path": "docs/runbook.md",
-      "reviewed_fingerprint": "213fbcb0132a71ac",
+      "reviewed_fingerprint": "199eb25420381d8d",
       "verified_against": {
-        "path:deploy/system/**": "5bc4fa29b9f3f33f"
+        "path:deploy/system/**": "b99b01bf89351c82"
       }
     },
     "security": {
@@ -137,7 +138,7 @@
       "verified_against": {}
     },
     "security-controls": {
-      "fingerprint": "510de529df26de1e",
+      "fingerprint": "06b29ade108f0c16",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-19",
@@ -554,7 +555,8 @@
     "T-385",
     "T-386",
     "T-387",
-    "T-388"
+    "T-388",
+    "T-389"
   ],
   "updated": "2026-12-24",
   "version": 2

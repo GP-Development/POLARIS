@@ -248,6 +248,17 @@ stop_for_restart() {
   exit 0
 }
 
+# `needs-restarting` says on screen whether the upgrade needs a reboot. The runbook says to
+# reboot before any hardening, so the run ends here if the owner says it does.
+stop_if_reboot_needed() {
+  if [ "$MODE" != interactive ]; then return 0; fi
+  if ! ask_yes_no "Did the last command say a reboot is required?"; then return 0; fi
+  say "Reboot now: sudo systemctl reboot"
+  say "Log in again, then run (step 4 is safe to run again):"
+  say "  bash \"\$HOME/polaris-deploy/system/bootstrap/setup-host.sh\" --from 4"
+  exit 0
+}
+
 # ---- the steps: copied from docs/runbook.md ------------------------------------------
 
 # runbook-step: 1
@@ -288,10 +299,10 @@ chmod 0600 ~/.ssh/authorized_keys
 sudo restorecon -Rv "$HOME/.ssh"
 sudo true && echo sudo-ok
 RB_MANUAL_3_3
-  ack_stop_and_check
   show_verify 3 1 <<'RB_SHOWVERIFY_3_1'
 ssh -i ~/.ssh/example-host-admin -o IdentitiesOnly=yes admin@example-host 'echo admin-path-ok; id -un'
 RB_SHOWVERIFY_3_1
+  ack_stop_and_check
 }
 
 # runbook-step: 4
@@ -304,8 +315,9 @@ sudo dnf -y upgrade
 sudo dnf -y install dnf-automatic dnf-utils
 sudo install -o root -g root -m 0644 "$D/dnf-automatic/automatic.conf" /etc/dnf/automatic.conf
 sudo systemctl mask dnf-automatic.timer dnf-automatic-install.timer dnf-automatic-download.timer dnf-automatic-notifyonly.timer
-sudo needs-restarting -r
+sudo needs-restarting -r || test $? -eq 1
 RB_HOST_4_2
+  stop_if_reboot_needed
   run_verify 4 1 <<'RB_VERIFY_4_1'
 systemctl is-enabled dnf-automatic.timer dnf-automatic-install.timer dnf-automatic-download.timer dnf-automatic-notifyonly.timer
 grep -E '^(upgrade_type|apply_updates|reboot)' /etc/dnf/automatic.conf
@@ -315,12 +327,12 @@ RB_VERIFY_4_1
 # runbook-step: 5
 step_5() {
   run_host 5 1 <<'RB_HOST_5_1'
-sudo groupadd --system polaris-read
-sudo groupadd --system polaris-job
-sudo useradd --system --user-group --home-dir /var/lib/polaris --create-home --shell /sbin/nologin polaris
-sudo useradd --system --user-group --home-dir /var/lib/claude-svc --create-home --shell /sbin/nologin --groups polaris-job claude-svc
-sudo useradd --system --user-group --home-dir /var/lib/polaris-proxy --no-create-home --shell /sbin/nologin polaris-proxy
-sudo useradd --user-group --create-home --shell /bin/bash ops-agent
+getent group polaris-read >/dev/null || sudo groupadd --system polaris-read
+getent group polaris-job >/dev/null || sudo groupadd --system polaris-job
+getent passwd polaris >/dev/null || sudo useradd --system --user-group --home-dir /var/lib/polaris --create-home --shell /sbin/nologin polaris
+getent passwd claude-svc >/dev/null || sudo useradd --system --user-group --home-dir /var/lib/claude-svc --create-home --shell /sbin/nologin --groups polaris-job claude-svc
+getent passwd polaris-proxy >/dev/null || sudo useradd --system --user-group --home-dir /var/lib/polaris-proxy --no-create-home --shell /sbin/nologin polaris-proxy
+getent passwd ops-agent >/dev/null || sudo useradd --user-group --create-home --shell /bin/bash ops-agent
 sudo passwd -l ops-agent
 sudo chmod 0700 /var/lib/polaris /var/lib/claude-svc
 RB_HOST_5_1
@@ -345,7 +357,7 @@ sudo restorecon -Rv /srv/polaris /var/log/polaris /etc/polaris
 RB_HOST_6_1
   run_verify 6 1 <<'RB_VERIFY_6_1'
 sudo stat -c '%a %U:%G %n' /srv/polaris /srv/polaris/mirrors /srv/polaris/jobs /var/log/polaris /etc/polaris /etc/polaris/secrets
-sudo ls -A /etc/polaris/secrets | wc -l
+sudo ls -A /etc/polaris/secrets && echo secrets-listed
 sudo -u claude-svc ls /etc/polaris/secrets 2>&1
 RB_VERIFY_6_1
 }
@@ -356,21 +368,21 @@ step_7() {
 cd /tmp
 sudo dnf -y module enable postgresql:16
 sudo dnf -y install postgresql-server
-sudo postgresql-setup --initdb
+sudo test -f /var/lib/pgsql/data/PG_VERSION || sudo postgresql-setup --initdb
 sudo usermod -aG polaris postgres
-sudo -u postgres cp -p /var/lib/pgsql/data/pg_hba.conf /var/lib/pgsql/data/pg_hba.conf.orig
-sudo -u postgres cp -p /var/lib/pgsql/data/pg_ident.conf /var/lib/pgsql/data/pg_ident.conf.orig
+sudo -u postgres cp -pn /var/lib/pgsql/data/pg_hba.conf /var/lib/pgsql/data/pg_hba.conf.orig
+sudo -u postgres cp -pn /var/lib/pgsql/data/pg_ident.conf /var/lib/pgsql/data/pg_ident.conf.orig
 sudo install -o postgres -g postgres -m 0640 "$D/postgresql/polaris.conf" /var/lib/pgsql/data/polaris.conf
 sudo install -o postgres -g postgres -m 0600 "$D/postgresql/pg_hba.conf" /var/lib/pgsql/data/pg_hba.conf
 sudo install -o postgres -g postgres -m 0600 "$D/postgresql/pg_ident.conf" /var/lib/pgsql/data/pg_ident.conf
-echo "include 'polaris.conf'" | sudo -u postgres tee -a /var/lib/pgsql/data/postgresql.conf
+sudo grep -qxF "include 'polaris.conf'" /var/lib/pgsql/data/postgresql.conf || echo "include 'polaris.conf'" | sudo -u postgres tee -a /var/lib/pgsql/data/postgresql.conf
 sudo restorecon -Rv /var/lib/pgsql/data
 sudo systemctl enable --now postgresql
-sudo -u postgres psql -v ON_ERROR_STOP=1 -f - < "$D/postgresql/01-create-role.sql"
+sudo -u postgres psql -X -Atc "select 1 from pg_roles where rolname = 'polaris_rw'" | grep -x 1 || sudo -u postgres psql -v ON_ERROR_STOP=1 -f - < "$D/postgresql/01-create-role.sql"
 RB_HOST_7_1
   run_verify 7 1 <<'RB_VERIFY_7_1'
 cd /tmp
-sudo ss -H -ltn 'sport = :5432' | wc -l
+L="$(sudo ss -H -ltn 'sport = :5432')" && printf '%s' "$L" | awk 'END {print NR}'
 sudo stat -c '%a %U:%G' /run/postgresql/.s.PGSQL.5432
 sudo -u postgres psql -X -Atc "select rolname||'|'||rolsuper||'|'||rolcreatedb||'|'||rolcreaterole||'|'||rolreplication||'|'||rolbypassrls||'|'||rolcanlogin from pg_roles where rolname !~ '^pg_' order by 1"
 sudo -u postgres psql -X -Atc "select string_agg(datname, ',' order by datname) from pg_database where not datistemplate"
@@ -422,11 +434,16 @@ RB_VERIFY_8_1
 step_9() {
   ack_stop_and_check
   run_host 9 1 <<'RB_HOST_9_1'
+sudo dnf -y install firewalld
 sudo systemctl enable --now firewalld
 sudo firewall-cmd --get-active-zones
-sudo firewall-cmd --zone=public --add-service=ssh
-for s in $(sudo firewall-cmd --zone=public --list-services); do [ "$s" = ssh ] || sudo firewall-cmd --zone=public --remove-service="$s"; done
-for p in $(sudo firewall-cmd --zone=public --list-ports); do sudo firewall-cmd --zone=public --remove-port="$p"; done
+if sudo firewall-cmd --get-active-zones | awk '/^[^ \t]/ && $1 != "public" {bad = 1} END {exit bad}'; then
+  sudo firewall-cmd --zone=public --add-service=ssh
+  for s in $(sudo firewall-cmd --zone=public --list-services); do [ "$s" = ssh ] || sudo firewall-cmd --zone=public --remove-service="$s"; done
+  for p in $(sudo firewall-cmd --zone=public --list-ports); do sudo firewall-cmd --zone=public --remove-port="$p"; done
+else
+  echo 'STOP: an active zone is not public. No rule was changed.'; false
+fi
 RB_HOST_9_1
   ack_stop_and_check
   run_host 9 2 <<'RB_HOST_9_2'
@@ -437,6 +454,7 @@ sudo firewall-cmd --zone=public --list-services
 sudo firewall-cmd --zone=public --list-ports | wc -c
 sudo firewall-cmd --zone=public --list-rich-rules | wc -c
 sudo firewall-cmd --permanent --zone=public --list-services
+sudo firewall-cmd --get-active-zones | awk '/^[^ \t]/ {print $1}'
 RB_VERIFY_9_1
 }
 
@@ -464,7 +482,11 @@ sudo -u claude-svc curl -sS --max-time 5 -o /dev/null https://api.anthropic.com/
 sudo -u claude-svc curl -sS -o /dev/null -w 'via-proxy %{http_connect}\n' -x http://127.0.0.1:3128 https://api.anthropic.com/
 sudo nft list chain inet polaris_egress output | grep -c 'counter packets [1-9]'
 systemctl is-enabled polaris-egress.service
+systemctl is-active polaris-egress.service
 RB_VERIFY_10_1
+  if [ "$MODE" = interactive ]; then
+    say "After block 2, restart the host once and run: setup-host.sh --verify --only 10"
+  fi
 }
 
 # runbook-step: 11
@@ -474,18 +496,22 @@ ssh-keygen -t ed25519 -a 64 -f ~/.ssh/example-host-ops-agent -C owner@example.co
 scp -i ~/.ssh/example-host-admin -o IdentitiesOnly=yes ~/.ssh/example-host-ops-agent.pub admin@example-host:ops-agent.pub
 RB_MANUAL_11_1
   show_manual 11 2 <<'RB_MANUAL_11_2'
-sudo install -d -o root -g ops-agent -m 0750 /home/ops-agent
-sudo install -d -o root -g root -m 0755 /home/ops-agent/.ssh
-grep -v '^#' "$D/ssh/ops-agent-authorized_keys.template" | sed "s|<owner-public-key>|$(cut -d' ' -f1,2 ~/ops-agent.pub)|" | sudo tee /home/ops-agent/.ssh/authorized_keys > /dev/null
-sudo chown root:root /home/ops-agent/.ssh/authorized_keys
-sudo chmod 0644 /home/ops-agent/.ssh/authorized_keys
-sudo restorecon -Rv /home/ops-agent
-rm ~/ops-agent.pub
+if test -s "$D/ssh/ops-agent-authorized_keys.template" && grep -q '^ssh-ed25519 ' ~/ops-agent.pub && ssh-keygen -lf ~/ops-agent.pub; then
+  sudo install -d -o root -g ops-agent -m 0750 /home/ops-agent
+  sudo install -d -o root -g root -m 0755 /home/ops-agent/.ssh
+  grep -v '^#' "$D/ssh/ops-agent-authorized_keys.template" | sed "s|<owner-public-key>|$(cut -d' ' -f1,2 ~/ops-agent.pub)|" | sudo tee /home/ops-agent/.ssh/authorized_keys > /dev/null
+  sudo chown root:root /home/ops-agent/.ssh/authorized_keys
+  sudo chmod 0644 /home/ops-agent/.ssh/authorized_keys
+  sudo restorecon -Rv /home/ops-agent
+  rm ~/ops-agent.pub
+else
+  echo 'STOP: no usable ed25519 public key at ~/ops-agent.pub, or D is not set. Nothing was changed.'; false
+fi
 RB_MANUAL_11_2
   run_verify 11 1 <<'RB_VERIFY_11_1'
 sudo stat -c '%a %U:%G %n' /home/ops-agent /home/ops-agent/.ssh /home/ops-agent/.ssh/authorized_keys
 sudo cut -d' ' -f1,2 /home/ops-agent/.ssh/authorized_keys
-KEY="$(sudo cut -d' ' -f3 /home/ops-agent/.ssh/authorized_keys)"; sudo grep -rlF -- "$KEY" /root /home /etc /var/lib /srv /opt 2>/dev/null
+KEY="$(sudo cut -d' ' -f3 /home/ops-agent/.ssh/authorized_keys)"; if [ -n "$KEY" ]; then sudo grep -rlF -- "$KEY" /root /home /etc /var/lib /srv /opt 2>/dev/null; else echo 'NO KEY: redo step 11'; fi
 sudo -l -U ops-agent
 RB_VERIFY_11_1
   show_verify 11 2 <<'RB_SHOWVERIFY_11_2'
@@ -499,12 +525,23 @@ RB_SHOWVERIFY_11_2
 step_12() {
   ack_stop_and_check
   run_host 12 1 <<'RB_HOST_12_1'
-grep -n '^Include' /etc/ssh/sshd_config
-sudo install -o root -g root -m 0644 "$D/ssh/00-polaris-hardening.conf" /etc/ssh/sshd_config.d/00-polaris-hardening.conf
-grep -v '^#' "$D/ssh/10-polaris-allowusers.conf.template" | sed "s/@ADMIN_USER@/$(id -un)/" | sudo tee /etc/ssh/sshd_config.d/10-polaris-allowusers.conf > /dev/null
-sudo chmod 0644 /etc/ssh/sshd_config.d/10-polaris-allowusers.conf
-sudo restorecon -Rv /etc/ssh/sshd_config.d
-sudo sshd -t && sudo systemctl reload sshd
+sudo grep -n '^Include' /etc/ssh/sshd_config
+T="$(sudo mktemp -d)"
+sudo cp -a /etc/ssh/sshd_config.d "$T/d"
+sudo install -o root -g root -m 0644 "$D/ssh/00-polaris-hardening.conf" "$T/d/00-polaris-hardening.conf"
+grep -v '^#' "$D/ssh/10-polaris-allowusers.conf.template" | sed "s/@ADMIN_USER@/$(id -un)/" | sudo tee "$T/d/10-polaris-allowusers.conf" > /dev/null
+sudo sed "s|/etc/ssh/sshd_config\.d/|$T/d/|" /etc/ssh/sshd_config | sudo tee "$T/sshd_config" > /dev/null
+E="$(sudo sshd -T -f "$T/sshd_config" -C "user=$(id -un),host=example-host,addr=192.0.2.10")"
+if test -s "$D/ssh/00-polaris-hardening.conf" && sudo grep -qF "$T/d/" "$T/sshd_config" && sudo sshd -t -f "$T/sshd_config" &&
+  grep -qx "allowusers $(id -un)" <<<"$E" && grep -qx 'allowusers ops-agent' <<<"$E" &&
+  grep -qx 'passwordauthentication no' <<<"$E" && grep -qx 'permitrootlogin no' <<<"$E"; then
+  sudo install -o root -g root -m 0644 "$D/ssh/00-polaris-hardening.conf" /etc/ssh/sshd_config.d/00-polaris-hardening.conf
+  sudo install -o root -g root -m 0644 "$T/d/10-polaris-allowusers.conf" /etc/ssh/sshd_config.d/10-polaris-allowusers.conf
+  sudo restorecon -Rv /etc/ssh/sshd_config.d
+  sudo sshd -t && sudo systemctl reload sshd && sudo rm -rf -- "${T:?}"
+else
+  echo "STOP: the new SSH files failed the check. The live files were not changed. Candidates: $T"; false
+fi
 RB_HOST_12_1
   run_verify 12 1 <<'RB_VERIFY_12_1'
 sudo sshd -T -C "user=$(id -un),host=example-host,addr=192.0.2.10" | grep -E '^(passwordauthentication|kbdinteractiveauthentication|permitrootlogin|pubkeyauthentication|authenticationmethods|permitemptypasswords|x11forwarding|allowagentforwarding|allowtcpforwarding|permittunnel|maxauthtries|logingracetime|clientaliveinterval|clientalivecountmax|allowusers) ' | LC_ALL=C sort
@@ -547,12 +584,16 @@ RB_HOST_14_1
 pkaction --version
 systemctl --version | head -n 1
 sudo stat -c '%a %U:%G %n' /etc/polkit-1/rules.d/50-polaris-jobs.rules
-ls -Z /etc/polkit-1/rules.d/50-polaris-jobs.rules
+sudo ls -Z /etc/polkit-1/rules.d/50-polaris-jobs.rules
 sudo restorecon -nv /etc/polkit-1/rules.d/50-polaris-jobs.rules
-sudo journalctl -u polkit --since "-5min" --no-pager | grep -iE 'rules|error'
-sudo -u polaris sh -c '
+sudo journalctl -u polkit -b --no-pager | grep -iE 'rules|error'
+sudo sh -c '
+setpriv --reuid=polaris --regid=polaris --init-groups sleep 60 &
+S=$!
+sleep 1
+echo "subject: $(ps -o user= -p $S)"
 P=polaris-job@
-chk() { pkcheck --action-id org.freedesktop.systemd1.manage-units --process $$ --detail unit "$1" --detail verb "$2" >/dev/null 2>&1; echo "$?  $2  ${1#"$P"}"; }
+chk() { pkcheck --action-id org.freedesktop.systemd1.manage-units --process $S --detail unit "$1" --detail verb "$2" >/dev/null 2>&1; echo "$?  $2  ${1#"$P"}"; }
 chk "${P}test.service" start
 chk "${P}test.service" stop
 chk "${P}test.service" restart
@@ -561,15 +602,20 @@ chk "${P}..service" start
 chk "${P}Test.service" start
 chk "${P}.service" start
 chk sshd.service start
+kill $S
 '
 RB_VERIFY_14_1
+  if [ "$MODE" = verify ]; then
+    say "Check B of step 14 starts a job unit, so --verify leaves it out. Run it by hand once."
+  else
   run_verify 14 2 <<'RB_VERIFY_14_2'
 sudo install -d -o polaris -g polaris-job -m 0750 /srv/polaris/jobs/test
 J=polaris-job@test
-sudo -u polaris systemctl start "$J.service"; echo "start job unit: exit $?"
-sudo -u polaris systemctl restart "$J.service"; echo "restart job unit: exit $?"
-sudo -u polaris systemctl stop systemd-tmpfiles-clean.service; echo "stop other unit: exit $?"
+sudo -u polaris systemctl --no-ask-password start "$J.service"; echo "start job unit: exit $?"
+sudo -u polaris systemctl --no-ask-password restart "$J.service"; echo "restart job unit: exit $?"
+sudo -u polaris systemctl --no-ask-password stop systemd-tmpfiles-clean.service; echo "stop other unit: exit $?"
 RB_VERIFY_14_2
+  fi
 }
 
 # ---- main ----------------------------------------------------------------------------

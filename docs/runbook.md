@@ -166,6 +166,8 @@ What it does, and what it refuses:
   step 1 it makes you type `snapshot-ready`. Read the step first.
 - A **command** block stops at its first failing command, and the script asks whether to go
   on. It does not undo anything. Use the step's Undo.
+- After step 4's commands it asks whether a reboot is required. If you say yes it stops; reboot,
+  then run `--from 4` (step 4 is safe to run again).
 - A **Verify** block runs to its end, as it would in your own shell, because some of its
   commands must fail: a refused connection is the proof that a control works. So the script
   does not judge a check. Read all of the output and compare it (ADR 0017).
@@ -174,7 +176,8 @@ What it does, and what it refuses:
   from the checksum list.
 - `--dry-run` prints every block and runs nothing, on any machine. `--verify` runs only the
   Verify blocks (the Final check below; step 1's check only passes on a clean host). It
-  judges nothing, and its exit status does not tell you that a check passed.
+  judges nothing, and its exit status does not tell you that a check passed. It leaves out
+  step 14's check B, because that one starts a job unit.
   `--only N` works on step N only. `--from N` works on step N and every step after it.
 - After step 8's commands it asks you to restart the host (`sudo systemctl reboot`) and
   stops. After the restart, run `--verify --only 8`, compare the output with **Expected
@@ -353,7 +356,7 @@ Remove only the line you added. Replace `KEYDATA` with the long middle part of t
 key. Your original key is not touched:
 
 ```bash
-sed -i '/KEYDATA/d' ~/.ssh/authorized_keys
+sed -i '\#KEYDATA#d' ~/.ssh/authorized_keys
 ```
 
 ### Step 4 — Update the system by hand and keep the update timers masked
@@ -393,10 +396,11 @@ sudo dnf -y upgrade
 sudo dnf -y install dnf-automatic dnf-utils
 sudo install -o root -g root -m 0644 "$D/dnf-automatic/automatic.conf" /etc/dnf/automatic.conf
 sudo systemctl mask dnf-automatic.timer dnf-automatic-install.timer dnf-automatic-download.timer dnf-automatic-notifyonly.timer
-sudo needs-restarting -r
+sudo needs-restarting -r || test $? -eq 1
 ```
 
-If the last command says a reboot is needed, reboot now, before any hardening, then log
+The last command exits 1 when a reboot is needed; the line above treats only that as normal.
+If it says a reboot is needed, reboot now, before any hardening, then log
 in again with the admin key from step 3 and set `D` again.
 
 After every future `dnf upgrade`: run again the Verify commands of steps 7 to 14.
@@ -450,12 +454,12 @@ would run as the same user that holds the secrets.
 **Commands (run as admin)**
 
 ```bash
-sudo groupadd --system polaris-read
-sudo groupadd --system polaris-job
-sudo useradd --system --user-group --home-dir /var/lib/polaris --create-home --shell /sbin/nologin polaris
-sudo useradd --system --user-group --home-dir /var/lib/claude-svc --create-home --shell /sbin/nologin --groups polaris-job claude-svc
-sudo useradd --system --user-group --home-dir /var/lib/polaris-proxy --no-create-home --shell /sbin/nologin polaris-proxy
-sudo useradd --user-group --create-home --shell /bin/bash ops-agent
+getent group polaris-read >/dev/null || sudo groupadd --system polaris-read
+getent group polaris-job >/dev/null || sudo groupadd --system polaris-job
+getent passwd polaris >/dev/null || sudo useradd --system --user-group --home-dir /var/lib/polaris --create-home --shell /sbin/nologin polaris
+getent passwd claude-svc >/dev/null || sudo useradd --system --user-group --home-dir /var/lib/claude-svc --create-home --shell /sbin/nologin --groups polaris-job claude-svc
+getent passwd polaris-proxy >/dev/null || sudo useradd --system --user-group --home-dir /var/lib/polaris-proxy --no-create-home --shell /sbin/nologin polaris-proxy
+getent passwd ops-agent >/dev/null || sudo useradd --user-group --create-home --shell /bin/bash ops-agent
 sudo passwd -l ops-agent
 sudo chmod 0700 /var/lib/polaris /var/lib/claude-svc
 ```
@@ -528,7 +532,7 @@ sudo restorecon -Rv /srv/polaris /var/log/polaris /etc/polaris
 
 ```bash
 sudo stat -c '%a %U:%G %n' /srv/polaris /srv/polaris/mirrors /srv/polaris/jobs /var/log/polaris /etc/polaris /etc/polaris/secrets
-sudo ls -A /etc/polaris/secrets | wc -l
+sudo ls -A /etc/polaris/secrets && echo secrets-listed
 sudo -u claude-svc ls /etc/polaris/secrets 2>&1
 ```
 
@@ -541,11 +545,11 @@ sudo -u claude-svc ls /etc/polaris/secrets 2>&1
 750 polaris:polaris /var/log/polaris
 750 root:polaris /etc/polaris
 700 polaris:polaris /etc/polaris/secrets
-0
+secrets-listed
 ls: cannot access '/etc/polaris/secrets': Permission denied
 ```
 
-The `0` means the secrets folder is empty. The last line is an early sign that S1 will
+`secrets-listed` with no file name above it means the folder exists and is empty. The last line is an early sign that S1 will
 hold. The real S1 test is the M0 exit test.
 
 **Undo**
@@ -583,24 +587,24 @@ after one mistake.
 cd /tmp
 sudo dnf -y module enable postgresql:16
 sudo dnf -y install postgresql-server
-sudo postgresql-setup --initdb
+sudo test -f /var/lib/pgsql/data/PG_VERSION || sudo postgresql-setup --initdb
 sudo usermod -aG polaris postgres
-sudo -u postgres cp -p /var/lib/pgsql/data/pg_hba.conf /var/lib/pgsql/data/pg_hba.conf.orig
-sudo -u postgres cp -p /var/lib/pgsql/data/pg_ident.conf /var/lib/pgsql/data/pg_ident.conf.orig
+sudo -u postgres cp -pn /var/lib/pgsql/data/pg_hba.conf /var/lib/pgsql/data/pg_hba.conf.orig
+sudo -u postgres cp -pn /var/lib/pgsql/data/pg_ident.conf /var/lib/pgsql/data/pg_ident.conf.orig
 sudo install -o postgres -g postgres -m 0640 "$D/postgresql/polaris.conf" /var/lib/pgsql/data/polaris.conf
 sudo install -o postgres -g postgres -m 0600 "$D/postgresql/pg_hba.conf" /var/lib/pgsql/data/pg_hba.conf
 sudo install -o postgres -g postgres -m 0600 "$D/postgresql/pg_ident.conf" /var/lib/pgsql/data/pg_ident.conf
-echo "include 'polaris.conf'" | sudo -u postgres tee -a /var/lib/pgsql/data/postgresql.conf
+sudo grep -qxF "include 'polaris.conf'" /var/lib/pgsql/data/postgresql.conf || echo "include 'polaris.conf'" | sudo -u postgres tee -a /var/lib/pgsql/data/postgresql.conf
 sudo restorecon -Rv /var/lib/pgsql/data
 sudo systemctl enable --now postgresql
-sudo -u postgres psql -v ON_ERROR_STOP=1 -f - < "$D/postgresql/01-create-role.sql"
+sudo -u postgres psql -X -Atc "select 1 from pg_roles where rolname = 'polaris_rw'" | grep -x 1 || sudo -u postgres psql -v ON_ERROR_STOP=1 -f - < "$D/postgresql/01-create-role.sql"
 ```
 
 **Verify**
 
 ```bash
 cd /tmp
-sudo ss -H -ltn 'sport = :5432' | wc -l
+L="$(sudo ss -H -ltn 'sport = :5432')" && printf '%s' "$L" | awk 'END {print NR}'
 sudo stat -c '%a %U:%G' /run/postgresql/.s.PGSQL.5432
 sudo -u postgres psql -X -Atc "select rolname||'|'||rolsuper||'|'||rolcreatedb||'|'||rolcreaterole||'|'||rolreplication||'|'||rolbypassrls||'|'||rolcanlogin from pg_roles where rolname !~ '^pg_' order by 1"
 sudo -u postgres psql -X -Atc "select string_agg(datname, ',' order by datname) from pg_database where not datistemplate"
@@ -808,9 +812,9 @@ when the lease renews.
 
 **STOP AND CHECK**
 
-This step can lock you out. Before you run it: keep your first session open; confirm the
-host's interface is in the `public` zone (the first Verify line below shows the zone; if
-it is a different zone, use that zone's name everywhere); and know how to reach the host
+This step can lock you out. Before you run it: keep your first session open; know that
+the commands stop without changing a rule if an active zone is not `public` (do not edit
+the zone name to get past this; ask first); and know how to reach the host
 from the provider's console. Open a second session after the runtime change and check it
 works before you run the permanent block. If the second session fails, run
 `sudo firewall-cmd --reload` in the first session. If you have lost both, reboot from the
@@ -821,11 +825,16 @@ provider's console (runtime-only changes vanish on reboot).
 First block, runtime only. Check the zone, then change the running rules:
 
 ```bash
+sudo dnf -y install firewalld
 sudo systemctl enable --now firewalld
 sudo firewall-cmd --get-active-zones
-sudo firewall-cmd --zone=public --add-service=ssh
-for s in $(sudo firewall-cmd --zone=public --list-services); do [ "$s" = ssh ] || sudo firewall-cmd --zone=public --remove-service="$s"; done
-for p in $(sudo firewall-cmd --zone=public --list-ports); do sudo firewall-cmd --zone=public --remove-port="$p"; done
+if sudo firewall-cmd --get-active-zones | awk '/^[^ \t]/ && $1 != "public" {bad = 1} END {exit bad}'; then
+  sudo firewall-cmd --zone=public --add-service=ssh
+  for s in $(sudo firewall-cmd --zone=public --list-services); do [ "$s" = ssh ] || sudo firewall-cmd --zone=public --remove-service="$s"; done
+  for p in $(sudo firewall-cmd --zone=public --list-ports); do sudo firewall-cmd --zone=public --remove-port="$p"; done
+else
+  echo 'STOP: an active zone is not public. No rule was changed.'; false
+fi
 ```
 
 Now open a new terminal and log in again with the admin key (step 3's Verify command). Only
@@ -842,6 +851,7 @@ sudo firewall-cmd --zone=public --list-services
 sudo firewall-cmd --zone=public --list-ports | wc -c
 sudo firewall-cmd --zone=public --list-rich-rules | wc -c
 sudo firewall-cmd --permanent --zone=public --list-services
+sudo firewall-cmd --get-active-zones | awk '/^[^ \t]/ {print $1}'
 ```
 
 **Expected output**
@@ -851,11 +861,14 @@ ssh
 1
 1
 ssh
+public
 ```
 
 The two `1` lines mean there are no open ports and no rich rules (an empty list is one
 newline). The last `ssh` is the saved copy. If it still shows the old list, you have not
-run the second block yet. An outside port scan, `S9`, is part of the M0 exit test.
+run the second block yet. The last line lists the active zones; it must be `public` only.
+If the commands printed `STOP`, your interface is in another zone and nothing was changed:
+ask before you go on. An outside port scan, `S9`, is part of the M0 exit test.
 
 **Undo**
 
@@ -924,6 +937,7 @@ sudo -u claude-svc curl -sS --max-time 5 -o /dev/null https://api.anthropic.com/
 sudo -u claude-svc curl -sS -o /dev/null -w 'via-proxy %{http_connect}\n' -x http://127.0.0.1:3128 https://api.anthropic.com/
 sudo nft list chain inet polaris_egress output | grep -c 'counter packets [1-9]'
 systemctl is-enabled polaris-egress.service
+systemctl is-active polaris-egress.service
 ```
 
 **Expected output**
@@ -942,12 +956,17 @@ curl: (N) ...
 via-proxy 200
 1
 enabled
+active
 ```
 
 `<UID>` is the number that `id -u claude-svc` prints. `curl: (N) ...` is any curl error:
 the direct attempt must fail, and the exact text depends on your resolver (usually `(6)`
 could not resolve, or `(28)` timed out). The `1` means the drop rule counted at least one
-packet. The last line is `disabled` or empty until you have run the second block.
+packet. Until you have run the second block, the last two lines are `disabled` or empty, and
+`inactive`.
+
+**Then restart the host once** and run this Verify again. The last two lines must still be
+`enabled` and `active`. This is the only check that the rule comes back after a boot.
 
 **Undo**
 
@@ -991,16 +1010,21 @@ scp -i "$HOME\.ssh\example-host-admin" -o IdentitiesOnly=yes "$HOME\.ssh\example
 ```
 
 On the host, as admin. This builds the key line from the reviewed template. It takes the
-key type and key data from the uploaded public key (and leaves out the comment):
+key type and key data from the uploaded public key (and leaves out the comment). If the
+key file is missing or is not an ed25519 public key, it changes nothing and says `STOP`:
 
 ```bash
-sudo install -d -o root -g ops-agent -m 0750 /home/ops-agent
-sudo install -d -o root -g root -m 0755 /home/ops-agent/.ssh
-grep -v '^#' "$D/ssh/ops-agent-authorized_keys.template" | sed "s|<owner-public-key>|$(cut -d' ' -f1,2 ~/ops-agent.pub)|" | sudo tee /home/ops-agent/.ssh/authorized_keys > /dev/null
-sudo chown root:root /home/ops-agent/.ssh/authorized_keys
-sudo chmod 0644 /home/ops-agent/.ssh/authorized_keys
-sudo restorecon -Rv /home/ops-agent
-rm ~/ops-agent.pub
+if test -s "$D/ssh/ops-agent-authorized_keys.template" && grep -q '^ssh-ed25519 ' ~/ops-agent.pub && ssh-keygen -lf ~/ops-agent.pub; then
+  sudo install -d -o root -g ops-agent -m 0750 /home/ops-agent
+  sudo install -d -o root -g root -m 0755 /home/ops-agent/.ssh
+  grep -v '^#' "$D/ssh/ops-agent-authorized_keys.template" | sed "s|<owner-public-key>|$(cut -d' ' -f1,2 ~/ops-agent.pub)|" | sudo tee /home/ops-agent/.ssh/authorized_keys > /dev/null
+  sudo chown root:root /home/ops-agent/.ssh/authorized_keys
+  sudo chmod 0644 /home/ops-agent/.ssh/authorized_keys
+  sudo restorecon -Rv /home/ops-agent
+  rm ~/ops-agent.pub
+else
+  echo 'STOP: no usable ed25519 public key at ~/ops-agent.pub, or D is not set. Nothing was changed.'; false
+fi
 ```
 
 **Verify**
@@ -1010,7 +1034,7 @@ On the host:
 ```bash
 sudo stat -c '%a %U:%G %n' /home/ops-agent /home/ops-agent/.ssh /home/ops-agent/.ssh/authorized_keys
 sudo cut -d' ' -f1,2 /home/ops-agent/.ssh/authorized_keys
-KEY="$(sudo cut -d' ' -f3 /home/ops-agent/.ssh/authorized_keys)"; sudo grep -rlF -- "$KEY" /root /home /etc /var/lib /srv /opt 2>/dev/null
+KEY="$(sudo cut -d' ' -f3 /home/ops-agent/.ssh/authorized_keys)"; if [ -n "$KEY" ]; then sudo grep -rlF -- "$KEY" /root /home /etc /var/lib /srv /opt 2>/dev/null; else echo 'NO KEY: redo step 11'; fi
 sudo -l -U ops-agent
 ```
 
@@ -1085,9 +1109,10 @@ This step can lock you out. Before you run it, all of these must be true:
   keeps running.
 - Step 3's admin login worked from a new terminal, and step 11's ops-agent login worked.
 - You have tried the provider's console or rescue mode, and you have the step 1 snapshot.
-- `grep -n '^Include' /etc/ssh/sshd_config` shows an `Include` line for `sshd_config.d`.
+- `sudo grep -n '^Include' /etc/ssh/sshd_config` shows an `Include` line for `sshd_config.d`.
   If it does not, stop. The drop-in would be ignored.
-- `sshd -t` prints nothing, and `sshd -T` shows your admin name in `allowusers`.
+- The commands below check the new files in a temporary copy (`sshd -t`, then `sshd -T`)
+  and touch the live files only if that check passes. If you see `STOP`, do not go on.
 
 After the reload, open a second session with the admin key before you close the first. If
 the second session fails, fix it from the first, using the Undo block. Only then close
@@ -1096,12 +1121,23 @@ the first.
 **Commands (run as admin)**
 
 ```bash
-grep -n '^Include' /etc/ssh/sshd_config
-sudo install -o root -g root -m 0644 "$D/ssh/00-polaris-hardening.conf" /etc/ssh/sshd_config.d/00-polaris-hardening.conf
-grep -v '^#' "$D/ssh/10-polaris-allowusers.conf.template" | sed "s/@ADMIN_USER@/$(id -un)/" | sudo tee /etc/ssh/sshd_config.d/10-polaris-allowusers.conf > /dev/null
-sudo chmod 0644 /etc/ssh/sshd_config.d/10-polaris-allowusers.conf
-sudo restorecon -Rv /etc/ssh/sshd_config.d
-sudo sshd -t && sudo systemctl reload sshd
+sudo grep -n '^Include' /etc/ssh/sshd_config
+T="$(sudo mktemp -d)"
+sudo cp -a /etc/ssh/sshd_config.d "$T/d"
+sudo install -o root -g root -m 0644 "$D/ssh/00-polaris-hardening.conf" "$T/d/00-polaris-hardening.conf"
+grep -v '^#' "$D/ssh/10-polaris-allowusers.conf.template" | sed "s/@ADMIN_USER@/$(id -un)/" | sudo tee "$T/d/10-polaris-allowusers.conf" > /dev/null
+sudo sed "s|/etc/ssh/sshd_config\.d/|$T/d/|" /etc/ssh/sshd_config | sudo tee "$T/sshd_config" > /dev/null
+E="$(sudo sshd -T -f "$T/sshd_config" -C "user=$(id -un),host=example-host,addr=192.0.2.10")"
+if test -s "$D/ssh/00-polaris-hardening.conf" && sudo grep -qF "$T/d/" "$T/sshd_config" && sudo sshd -t -f "$T/sshd_config" &&
+  grep -qx "allowusers $(id -un)" <<<"$E" && grep -qx 'allowusers ops-agent' <<<"$E" &&
+  grep -qx 'passwordauthentication no' <<<"$E" && grep -qx 'permitrootlogin no' <<<"$E"; then
+  sudo install -o root -g root -m 0644 "$D/ssh/00-polaris-hardening.conf" /etc/ssh/sshd_config.d/00-polaris-hardening.conf
+  sudo install -o root -g root -m 0644 "$T/d/10-polaris-allowusers.conf" /etc/ssh/sshd_config.d/10-polaris-allowusers.conf
+  sudo restorecon -Rv /etc/ssh/sshd_config.d
+  sudo sshd -t && sudo systemctl reload sshd && sudo rm -rf -- "${T:?}"
+else
+  echo "STOP: the new SSH files failed the check. The live files were not changed. Candidates: $T"; false
+fi
 ```
 
 **Verify**
@@ -1327,18 +1363,25 @@ itself when the folder changes (from memory); the journal line in Verify shows i
 **Verify**
 
 Check A asks polkit about each case and starts nothing. `pkcheck` exits 0 for "authorized"
-and non-zero for anything else.
+and non-zero for anything else. polkit lets only root pass the unit name and verb, so root
+runs `pkcheck` and asks about a short-lived `sleep` process owned by `polaris` (ADR 0018).
+The `subject:` line must say `polaris`, or the lines below mean nothing. If every line
+shows `127`, `pkcheck` itself failed: run one without `>/dev/null 2>&1` and read why.
 
 ```bash
 pkaction --version
 systemctl --version | head -n 1
 sudo stat -c '%a %U:%G %n' /etc/polkit-1/rules.d/50-polaris-jobs.rules
-ls -Z /etc/polkit-1/rules.d/50-polaris-jobs.rules
+sudo ls -Z /etc/polkit-1/rules.d/50-polaris-jobs.rules
 sudo restorecon -nv /etc/polkit-1/rules.d/50-polaris-jobs.rules
-sudo journalctl -u polkit --since "-5min" --no-pager | grep -iE 'rules|error'
-sudo -u polaris sh -c '
+sudo journalctl -u polkit -b --no-pager | grep -iE 'rules|error'
+sudo sh -c '
+setpriv --reuid=polaris --regid=polaris --init-groups sleep 60 &
+S=$!
+sleep 1
+echo "subject: $(ps -o user= -p $S)"
 P=polaris-job@
-chk() { pkcheck --action-id org.freedesktop.systemd1.manage-units --process $$ --detail unit "$1" --detail verb "$2" >/dev/null 2>&1; echo "$?  $2  ${1#"$P"}"; }
+chk() { pkcheck --action-id org.freedesktop.systemd1.manage-units --process $S --detail unit "$1" --detail verb "$2" >/dev/null 2>&1; echo "$?  $2  ${1#"$P"}"; }
 chk "${P}test.service" start
 chk "${P}test.service" stop
 chk "${P}test.service" restart
@@ -1347,6 +1390,7 @@ chk "${P}..service" start
 chk "${P}Test.service" start
 chk "${P}.service" start
 chk sshd.service start
+kill $S
 '
 ```
 
@@ -1359,9 +1403,9 @@ host the way a `start` or `restart` of a service such as `sshd` could.
 ```bash
 sudo install -d -o polaris -g polaris-job -m 0750 /srv/polaris/jobs/test
 J=polaris-job@test
-sudo -u polaris systemctl start "$J.service"; echo "start job unit: exit $?"
-sudo -u polaris systemctl restart "$J.service"; echo "restart job unit: exit $?"
-sudo -u polaris systemctl stop systemd-tmpfiles-clean.service; echo "stop other unit: exit $?"
+sudo -u polaris systemctl --no-ask-password start "$J.service"; echo "start job unit: exit $?"
+sudo -u polaris systemctl --no-ask-password restart "$J.service"; echo "restart job unit: exit $?"
+sudo -u polaris systemctl --no-ask-password stop systemd-tmpfiles-clean.service; echo "stop other unit: exit $?"
 ```
 
 **Expected output**
@@ -1373,6 +1417,7 @@ sudo -u polaris systemctl stop systemd-tmpfiles-clean.service; echo "stop other 
 system_u:object_r:etc_t:s0 /etc/polkit-1/rules.d/50-polaris-jobs.rules
 (no output from restorecon)
 <journal lines that mention the rules folder, and no line with "Error">
+subject: polaris
 0  start  test.service
 0  stop  test.service
 1  restart  test.service
@@ -1393,8 +1438,8 @@ stop other unit: exit 1
 
 Reading it: each line is the exit code, the verb, and the unit name without its
 `polaris-job@` prefix (the job ID, then `.service`). The two `0` lines in check A are the only
-allowed requests. Every other line must be non-zero. On some versions `pkcheck` prints `3`
-("a login prompt would be needed") instead of `1`; either is a refusal. In check B the refused requests print a message such as
+allowed requests. Every other line must be non-zero. Depending on the version and the session,
+`pkcheck` prints `1`, `2` or `3` for a refusal (`2` and `3` mean "a login would be needed"). In check B the refused requests print a message such as
 "Interactive authentication required"; the exact words may differ. `systemctl start` exits 0
 once the unit has run `/usr/bin/true`. The SELinux type `etc_t` is from memory: if yours
 differs, run `sudo ausearch -m avc -ts recent` and read it; do not guess and do not turn

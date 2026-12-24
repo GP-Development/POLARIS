@@ -25,7 +25,8 @@ REPO = Path(__file__).resolve().parents[2]
 RUNBOOK_TEXT = (REPO / "docs" / "runbook.md").read_text(encoding="utf-8")
 FENCE_RE = re.compile(r"^```(\w+)\n(.*?)^```$", re.MULTILINE | re.DOTALL)
 # A bash block with any of these runs on the owner's computer.
-CLIENT_RE = re.compile(r"ssh-keygen|\bscp\b|@example-host\b|~/\.ssh/example-host")
+# `ssh-keygen -lf` only reads a key file, and the host runs it (step 11).
+CLIENT_RE = re.compile(r"ssh-keygen -t\b|\bscp\b|@example-host\b|~/\.ssh/example-host")
 NOT_POWERSHELL = (
     r"\bgrep\b",
     r"\bsha256sum\b",
