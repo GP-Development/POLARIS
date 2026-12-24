@@ -621,6 +621,34 @@ RB_VERIFY_14_2
   fi
 }
 
+# runbook-step: 15
+step_15() {
+  run_host 15 1 <<'RB_HOST_15_1'
+T="$(mktemp -d)"
+curl --fail --silent --show-error --proto '=https' --tlsv1.2 -o "$T/claude-code.asc" https://downloads.claude.ai/keys/claude-code.asc
+KEYS="$(gpg --homedir "$T" --show-keys --with-colons "$T/claude-code.asc")"
+if test "$(printf '%s\n' "$KEYS" | grep -c '^pub:')" = 1 &&
+  test "$(printf '%s\n' "$KEYS" | awk -F: '$1 == "fpr" { print $10; exit }')" = 31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE &&
+  sudo install -o root -g root -m 0644 "$T/claude-code.asc" /etc/pki/rpm-gpg/RPM-GPG-KEY-claude-code &&
+  sudo install -o root -g root -m 0644 "$D/claude-code/claude-code.repo" /etc/yum.repos.d/claude-code.repo &&
+  sudo restorecon -v /etc/pki/rpm-gpg/RPM-GPG-KEY-claude-code /etc/yum.repos.d/claude-code.repo &&
+  sudo dnf -y --enablerepo=claude-code --setopt=install_weak_deps=False install claude-code; then
+  echo 'Claude Code is installed.'; rm -rf "$T"
+else
+  echo 'STOP: step 15 did not finish. Read the lines above. A key check that fails installs nothing.'
+  rm -rf "$T"; false
+fi
+RB_HOST_15_1
+  run_verify 15 1 <<'RB_VERIFY_15_1'
+rpm -q claude-code
+claude --version
+grep '^enabled=' /etc/yum.repos.d/claude-code.repo
+dnf -q repolist --disabled | grep -c '^claude-code '
+stat -c '%a %U:%G %n' "$(readlink -f "$(command -v claude)")"
+sudo -u claude-svc test -w "$(command -v claude)"; echo "agent can change it: exit $?"
+RB_VERIFY_15_1
+}
+
 # ---- main ----------------------------------------------------------------------------
 
 summary() {

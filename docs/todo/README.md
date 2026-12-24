@@ -15,7 +15,7 @@ generated_by: scripts/docsync.py
 
 The work tracker. One file per item under `docs/todo/`; edit the item, never this page. Create items with `python3 scripts/docsync.py new-todo <slug> --title "..." --priority P2`. Ids are permanent: a bad idea becomes `dropped` with a `## Why dropped`, never a deletion. Each item points at a section of the reference plan (`docs/plan/roadmap.md`) or says `none`.
 
-not_started: 363 · in_progress: 2 · blocked: 0 · in_review: 22 · done: 3 · dropped: 0
+not_started: 362 · in_progress: 3 · blocked: 0 · in_review: 22 · done: 3 · dropped: 0
 
 Last update: 2026-12-24
 
@@ -57,7 +57,7 @@ Last update: 2026-12-24
 | [T-035](T-035-m0-upd-files.md) | Review the updates-by-hand files and runbook step | in_review | P0 | 2026-12-02 | M0 — Hardening / Host and users |
 | [T-036](T-036-m0-upd-apply.md) | Apply the updates-by-hand policy on the host | not_started | P0 | 2026-12-02 | M0 — Hardening / Host and users |
 | [T-037](T-037-m0-upd-cadence.md) | Write the interim update cadence into the runbook | not_started | P0 | 2026-12-02 | M0 — Hardening / Host and users |
-| [T-040](T-040-m0-ccpin.md) | Pin Claude Code on the host and document the owner's update step | not_started | P0 | 2026-12-02 | M0 — Hardening / Host and users |
+| [T-040](T-040-m0-ccpin.md) | Pin Claude Code on the host and document the owner's update step | in_progress | P0 | 2026-12-24 | M0 — Hardening / Host and users |
 | [T-041](T-041-m0-users-files.md) | Review the users-and-groups runbook step | in_review | P0 | 2026-12-02 | M0 — Hardening / Host and users |
 | [T-042](T-042-m0-users-apply.md) | Create the POLARIS users and groups on the host | not_started | P0 | 2026-12-02 | M0 — Hardening / Host and users |
 | [T-043](T-043-m0-dirs-files.md) | Review the folders-and-modes runbook step | in_review | P0 | 2026-12-02 | M0 — Hardening / Host and users |

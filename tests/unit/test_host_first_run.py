@@ -204,6 +204,10 @@ BASE_COMMANDS = frozenset(
         ".",
         "ssh-keygen",
         "setpriv",
+        "command",
+        "gpg",
+        "readlink",
+        "rpm",
         "logrotate",
         "chk",
         "sshd",
@@ -212,6 +216,7 @@ BASE_COMMANDS = frozenset(
 # command -> the package a step must install first
 PACKAGE_COMMANDS = {
     "needs-restarting": "dnf-utils",
+    "claude": "claude-code",
     "postgresql-setup": "postgresql-server",
     "psql": "postgresql-server",
     "squid": "squid",

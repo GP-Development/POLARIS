@@ -1,11 +1,11 @@
 ---
 id: T-040
 title: "Pin Claude Code on the host and document the owner's update step"
-status: not_started
+status: in_progress
 priority: P0
 produces: [docs/runbook.md]
-blocked_by: [T-029]
-updated: 2026-12-02
+blocked_by: []
+updated: 2026-12-24
 roadmap: "M0 — Hardening / Host and users"
 ---
 
@@ -35,3 +35,5 @@ Roadmap: 'Claude Code pinned and updated by the owner'. Installing software on t
 ## Notes
 
 - Roadmap line covered: Claude Code pinned and updated by the owner.
+- Owner ruling, 2026-12-24: start before the Stage P sign-off (T-029), so it no longer blocks this task (ADR 0020).
+- Repo work written. Open: the owner installs on the host (runbook step 15) and records the version here.

@@ -1,0 +1,10 @@
+# Claude Code, from Anthropic's signed repository (runbook step 15, ADR 0020).
+# enabled=0 is the pin: a routine `dnf upgrade` never sees this repository, so the agent
+# changes only when the owner names it with --enablerepo=claude-code.
+# gpgkey is a local file that step 15 installs only after checking its fingerprint.
+[claude-code]
+name=Claude Code
+baseurl=https://downloads.claude.ai/claude-code/rpm/stable
+enabled=0
+gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-claude-code
