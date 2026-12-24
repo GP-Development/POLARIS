@@ -113,8 +113,10 @@ preflight() {
 
 # ---- block runners -------------------------------------------------------------------
 # Each takes: step, index. The block text arrives on stdin as a quoted here-document, so
-# it is never expanded or edited here. It runs in a fresh bash that stops at the first
-# failing command.
+# it is never expanded or edited here. It runs in a fresh bash. A command block stops at
+# its first failing command (run_child). A Verify block runs to its end (run_check),
+# because some of its commands must fail: a refused connection is the proof that a control
+# works. A check's exit status says nothing, so you compare its output (ADR 0017).
 
 read_tty() { read -r -p "$1" "$2" </dev/tty; }
 
@@ -126,6 +128,7 @@ windows_note() {
 }
 
 run_child() { bash -euo pipefail -c "$1" </dev/tty; }
+run_check() { bash -c "$1" </dev/tty; }
 
 choose_run() {
   local ans
@@ -180,18 +183,16 @@ show_manual() {
 }
 
 run_verify() {
-  local cmds rc=0
+  local cmds
   cmds=$(cat)
   print_block "verify $2 (compare with Expected output in the runbook)" "$cmds"
   if [ "$MODE" = dry ]; then say "[dry-run] not run"; return 0; fi
   if [ "$MODE" = verify ]; then
-    run_child "$cmds" || rc=$?
-    if [ "$rc" -ne 0 ]; then FAILED=1; say "[verify] exited with status $rc"; fi
+    run_check "$cmds" || true
     return 0
   fi
   if ! choose_run "Run this check?"; then say "[skipped] verify $2 of step $1"; return 0; fi
-  run_child "$cmds" || rc=$?
-  if [ "$rc" -ne 0 ]; then say "The check exited with status $rc."; fi
+  run_check "$cmds" || true
   ask_yes_no "Does the output match Expected output in docs/runbook.md, Step $1?" ||
     die "output differs: the runbook says stop here. Nothing further was run." 1
 }
@@ -583,6 +584,8 @@ summary() {
   elif [ "$FAILED" -ne 0 ]; then
     say "Finished with problems: read the output above before you go on."
     exit 1
+  elif [ "$MODE" = verify ]; then
+    say "Checks ran. Nothing was judged: compare each output with Expected output."
   else
     say "Finished. Do the Final check in docs/runbook.md."
   fi

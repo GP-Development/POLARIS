@@ -15,7 +15,8 @@
     "0013",
     "0014",
     "0015",
-    "0016"
+    "0016",
+    "0017"
   ],
   "adrs": {
     "0001": "77eb3150bf8d72c8",
@@ -112,16 +113,16 @@
       "verified_against": {}
     },
     "runbook": {
-      "fingerprint": "df3b4b39f02fe414",
+      "fingerprint": "213fbcb0132a71ac",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-24",
-        "note": "Checked deploy/system/** change (setup-host.sh step 8 Verify logrotate line): re-read the step 8 Verify, Expected output and Reading it; script matches by test. The owner's host output is the test fixture."
+        "note": "deploy/system/**: only bootstrap/setup-host.sh changed (run_check for Verify blocks, no exit-status verdict, --verify summary). Re-read 'Run the steps with the script' against it and updated it; no command or Verify block changed (sync tests pass)."
       },
       "path": "docs/runbook.md",
-      "reviewed_fingerprint": "df3b4b39f02fe414",
+      "reviewed_fingerprint": "213fbcb0132a71ac",
       "verified_against": {
-        "path:deploy/system/**": "456357cd1cd66411"
+        "path:deploy/system/**": "5bc4fa29b9f3f33f"
       }
     },
     "security": {
@@ -136,7 +137,7 @@
       "verified_against": {}
     },
     "security-controls": {
-      "fingerprint": "9323d695f828f138",
+      "fingerprint": "510de529df26de1e",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-19",
@@ -552,7 +553,8 @@
     "T-384",
     "T-385",
     "T-386",
-    "T-387"
+    "T-387",
+    "T-388"
   ],
   "updated": "2026-12-24",
   "version": 2
