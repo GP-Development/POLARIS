@@ -15,7 +15,7 @@ generated_by: scripts/docsync.py
 
 The work tracker. One file per item under `docs/todo/`; edit the item, never this page. Create items with `python3 scripts/docsync.py new-todo <slug> --title "..." --priority P2`. Ids are permanent: a bad idea becomes `dropped` with a `## Why dropped`, never a deletion. Each item points at a section of the reference plan (`docs/plan/roadmap.md`) or says `none`.
 
-not_started: 348 · in_progress: 2 · blocked: 0 · in_review: 20 · done: 20 · dropped: 0
+not_started: 347 · in_progress: 2 · blocked: 0 · in_review: 21 · done: 20 · dropped: 0
 
 Last update: 2026-12-24
 
@@ -75,8 +75,8 @@ Last update: 2026-12-24
 | [T-055](T-055-m0-polkit.md) | Write the polkit rule letting polaris start and stop job units only | in_review | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
 | [T-056](T-056-m0-polkit-restart.md) | Extend the polkit rule to restart polaris.service | not_started | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
 | [T-057](T-057-m0-polkit-install.md) | Install the polkit rule and check its SELinux context | not_started | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
-| [T-058](T-058-m0-setup-token-doc.md) | Write the runbook step for the one-time claude-svc login | not_started | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
-| [T-059](T-059-m0-setup-token.md) | Log in once as claude-svc with claude setup-token | not_started | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
+| [T-058](T-058-m0-setup-token-doc.md) | Write the runbook step for the one-time claude-svc login | in_review | P0 | 2026-12-24 | M0 — Hardening / Egress proxy and job unit |
+| [T-059](T-059-m0-setup-token.md) | Log in once as claude-svc with claude setup-token | not_started | P0 | 2026-12-24 | M0 — Hardening / Egress proxy and job unit |
 | [T-060](T-060-m0-codeowners.md) | Write the CODEOWNERS template for managed repos | not_started | P0 | 2026-12-02 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-061](T-061-m0-policy-wf.md) | Write the policy.yml workflow skeleton for managed repos | not_started | P0 | 2026-12-02 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-062](T-062-m0-policy-protected.md) | Add the protected-paths rule to policy.yml | not_started | P0 | 2026-12-02 | M0 — Hardening / GitHub and repo controls (in each managed repo) |

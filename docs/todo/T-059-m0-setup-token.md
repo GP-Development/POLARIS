@@ -5,7 +5,7 @@ status: not_started
 priority: P0
 produces: []
 blocked_by: [T-058, T-048, T-050]
-updated: 2026-12-02
+updated: 2026-12-24
 roadmap: "M0 — Hardening / Egress proxy and job unit"
 ---
 
@@ -31,3 +31,4 @@ Claude Code must not do this step. It may only explain it or update docs afterwa
 ## Notes
 
 - Roadmap line covered: Log in once as `claude-svc` with `claude setup-token`.
+- 2026-12-24: run `claude auth login` as in runbook step 16, not `claude setup-token` (ADR 0022). The title and roadmap line keep the old wording.

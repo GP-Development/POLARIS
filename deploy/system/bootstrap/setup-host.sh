@@ -649,6 +649,26 @@ sudo -u claude-svc test -w "$(command -v claude)"; echo "agent can change it: ex
 RB_VERIFY_15_1
 }
 
+# runbook-step: 16
+step_16() {
+  run_host 16 1 <<'RB_HOST_16_1'
+if systemctl is-active --quiet squid &&
+  systemctl is-active --quiet polaris-egress.service &&
+  sudo nft list table inet polaris_egress >/dev/null; then
+  sudo -u claude-svc -H sh -c 'cd && HTTPS_PROXY=http://127.0.0.1:3128 claude auth login'
+else
+  echo 'STOP: the login did not start. The proxy or the egress rule is not active (steps 8 and 10).'
+  false
+fi
+RB_HOST_16_1
+  run_verify 16 1 <<'RB_VERIFY_16_1'
+sudo -u claude-svc -H sh -c 'cd && claude auth status' >/dev/null; echo "logged in: exit $?"
+sudo -u claude-svc -H sh -c 'cd && claude auth status' | grep -o '"authMethod": *"[^"]*"'
+sudo stat -c '%a %U:%G %n' /var/lib/claude-svc/.claude /var/lib/claude-svc/.claude/.credentials.json
+sudo grep -c 'TCP_TUNNEL/200 .* CONNECT platform\.claude\.com:443' /var/log/squid/access.log
+RB_VERIFY_16_1
+}
+
 # ---- main ----------------------------------------------------------------------------
 
 summary() {

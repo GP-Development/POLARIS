@@ -423,6 +423,7 @@ class ScriptBehaviourTest(unittest.TestCase):
             self.assertIn("=== Step 13", done.stdout)
             self.assertIn("=== Step 14", done.stdout)
             self.assertIn("=== Step 15", done.stdout)
+            self.assertIn("=== Step 16", done.stdout)
             self.assertNotIn("=== Step 12", done.stdout)
             self.assertNotIn("=== Step 2 ", done.stdout)
             self.assertFalse(marker.exists())

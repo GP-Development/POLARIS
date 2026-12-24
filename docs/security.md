@@ -54,8 +54,13 @@ closed), so key-only SSH still carries the protection (S9).
 
 ## Secrets handling
 
-- Secrets live in files under `/etc/polaris/secrets/` on the host. They are never read
-  from environment variables, never logged, and never in this repo.
+- POLARIS's own secrets live in files under `/etc/polaris/secrets/` on the host. They are
+  never read from environment variables, never logged, and never in this repo.
+- One secret lives elsewhere: the agent's model login, made in runbook step 16 and kept by
+  Claude Code in `/var/lib/claude-svc/.claude/.credentials.json` (mode 0600, owner
+  `claude-svc`, ADR 0022). The agent can read its own login. VM snapshots hold it. To
+  remove it, use step 16's Undo, and end the session in your Claude account settings if
+  it may have leaked.
 - The repo keeps them out in layers: `.gitignore` blocks env files, the pre-commit
   identity check (S12) and the docsync secret scan block patterns of tokens and keys, and
   Claude Code is denied reads of the secrets folder and `.env*` files (defence in depth,
