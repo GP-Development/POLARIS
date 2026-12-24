@@ -1,0 +1,69 @@
+name: policy
+
+# policy.yml template for a repository managed by POLARIS (S6, ADR 0025).
+#
+# Install as .github/workflows/policy.yml. A failing check is signed off by the owner with a
+# ruleset bypass: a ruleset on the default branch that requires only the `policy` check,
+# with Repository admin as a bypass actor "for pull requests only". Keep tests and secret
+# scans in another ruleset with no bypass.
+#
+# NO RULES YET: this is the frame they plug into. Until they exist it always passes.
+#
+# A pull request runs its own copy of this file, so it can make this check pass. Read every
+# pull request that touches .github/ yourself, whatever the check says.
+#
+# Least privilege: read-only token, no secrets, no actions, and no working tree, so no file
+# from the pull request can be run. The repository is assumed public: never print file
+# names or contents, because anyone can read the log.
+
+# No path or branch filter: a required check that is filtered out stays pending for ever.
+# `edited` covers a change of base branch.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: policy-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # Never add `if:` here: GitHub counts a skipped job as a passed check.
+  policy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fetch the merge commit (read-only token, no working tree)
+        env:
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          auth="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
+          echo "::add-mask::${auth}"
+          git init -q .
+          git -c credential.helper= \
+            -c "http.extraheader=Authorization: Basic ${auth}" \
+            fetch -q --no-tags --depth 2 "https://github.com/${REPO}" "${SHA}"
+      - name: List changed files
+        env:
+          SHA: ${{ github.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # The tested commit is the merge of the base (parent 1) and the pull request
+          # (parent 2). Anything else means the diff would not be the pull request: fail.
+          read -r -a commits <<<"$(git rev-list --parents -n 1 "${SHA}")"
+          if [ "${#commits[@]}" -ne 3 ] || [ "${commits[2]}" != "${HEAD_SHA}" ]; then
+            echo "policy: not the merge of this pull request's head; failing closed"
+            exit 1
+          fi
+          # NUL separated, because file names are untrusted. --no-renames keeps the old
+          # path of a moved file in the list. Rules read this file; they never print names.
+          git diff --no-renames --no-ext-diff --no-textconv --ignore-submodules=none \
+            --name-only -z "${commits[1]}" "${SHA}" -- >"${RUNNER_TEMP}/changed.z"
+          echo "policy: $(tr -cd '\0' <"${RUNNER_TEMP}/changed.z" | wc -c) changed file(s)"
+          echo "policy: No rules are built yet, so nothing is enforced."
