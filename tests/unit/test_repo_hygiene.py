@@ -92,7 +92,15 @@ class HookExecutableTest(unittest.TestCase):
 
     def test_pre_commit_hook_is_tracked_as_executable(self) -> None:
         out = subprocess.run(
-            ["git", "-c", "core.fsmonitor=false", "ls-files", "-s", "--", "scripts/hooks/pre-commit"],
+            [
+                "git",
+                "-c",
+                "core.fsmonitor=false",
+                "ls-files",
+                "-s",
+                "--",
+                "scripts/hooks/pre-commit",
+            ],
             cwd=REPO,
             capture_output=True,
             check=True,
@@ -129,7 +137,11 @@ class PrivatePlanTemplateTest(unittest.TestCase):
             self.assertIn(required, lines, f".gitignore must contain {required!r}")
 
     def test_filled_in_copy_is_ignored_wherever_it_lands(self) -> None:
-        for rel in ("private-plan.md", "docs/private-plan.md", "docs/templates/private-plan.md"):
+        for rel in (
+            "private-plan.md",
+            "docs/private-plan.md",
+            "docs/templates/private-plan.md",
+        ):
             self.assertTrue(self._ignored(rel), f"{rel} must be ignored")
 
     def test_template_itself_is_not_ignored(self) -> None:
@@ -148,7 +160,9 @@ class PrivatePlanTemplateTest(unittest.TestCase):
         for email in re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", text):
             self.assertEqual(email, "owner@example.com", f"non-fixture email {email!r}")
         for ip in re.findall(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", text):
-            self.assertTrue(ip.startswith("192.0.2."), f"non-documentation address {ip!r}")
+            self.assertTrue(
+                ip.startswith("192.0.2."), f"non-documentation address {ip!r}"
+            )
 
 
 class ClaudeSettingsTest(unittest.TestCase):
