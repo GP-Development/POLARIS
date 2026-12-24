@@ -14,7 +14,8 @@
     "0012",
     "0013",
     "0014",
-    "0015"
+    "0015",
+    "0016"
   ],
   "adrs": {
     "0001": "77eb3150bf8d72c8",
@@ -49,14 +50,14 @@
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-24",
-        "note": "Re-read in full against deploy/system/squid/**: only the drop-in comment changed; squid.conf, the service user and every hop in the egress table are unchanged, so no edit is needed. Squid starting on a RHEL-compatible 9 host is still unproven."
+        "note": "Re-read the Agent egress table against deploy/system/squid/**: squid.conf gained only logfile_rotate 0, so no hop, allowlist or user changed and no edit is needed. Log ownership and rotation are in the runbook and controls, not a data flow boundary."
       },
       "path": "docs/architecture/data-flow.md",
       "reviewed_fingerprint": "d4c512929a6b28f0",
       "verified_against": {
         "path:deploy/system/nftables/**": "f2be831dc052b5e8",
         "path:deploy/system/polkit/**": "415d1a40e3783138",
-        "path:deploy/system/squid/**": "6bdaf6000a85f69e",
+        "path:deploy/system/squid/**": "f03f717fa1be532a",
         "path:deploy/system/systemd/**": "f98e98a36e0b0a09"
       }
     },
@@ -111,16 +112,16 @@
       "verified_against": {}
     },
     "runbook": {
-      "fingerprint": "1ea1dd84717fc199",
+      "fingerprint": "5a2beb31b8217dc5",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-24",
-        "note": "Checked deploy/system/** change (new selinux/polaris_squid_nnp.cil, squid drop-in comment, setup-host.sh step 8): re-read Before you start, the script section, step 8 and Final check; commands and Verify match the script and the sync tests pass. Not run on a host."
+        "note": "Checked deploy/system/** change (tmpfiles.d/squid.conf, logrotate/squid, squid.conf, setup-host.sh stop_for_restart and --from): re-read script section, step 8 commands, Verify, Expected output, recovery, Undo and Final check; script matches runbook byte for byte by test. Not run on a host."
       },
       "path": "docs/runbook.md",
-      "reviewed_fingerprint": "1ea1dd84717fc199",
+      "reviewed_fingerprint": "5a2beb31b8217dc5",
       "verified_against": {
-        "path:deploy/system/**": "8d934790303d99cf"
+        "path:deploy/system/**": "88875ea352e5c179"
       }
     },
     "security": {
@@ -135,7 +136,7 @@
       "verified_against": {}
     },
     "security-controls": {
-      "fingerprint": "9ff7b659ee98fd47",
+      "fingerprint": "9323d695f828f138",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-19",

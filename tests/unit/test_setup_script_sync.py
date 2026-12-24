@@ -311,12 +311,59 @@ class ScriptBehaviourTest(unittest.TestCase):
             self.assertNotIn("Step 6", done.stdout)
             self.assertNotIn("Step 4", done.stdout)
 
+    def test_from_runs_that_step_and_every_later_one(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            done, marker = _run(["--dry-run", "--from", "13"], Path(tmp))
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertIn("=== Step 13", done.stdout)
+            self.assertIn("=== Step 14", done.stdout)
+            self.assertNotIn("=== Step 12", done.stdout)
+            self.assertNotIn("=== Step 2 ", done.stdout)
+            self.assertFalse(marker.exists())
+
+    def test_the_squid_step_stops_for_a_restart_before_its_check(self) -> None:
+        body = _step_bodies()[8]
+        self.assertLess(body.index("run_host 8 1"), body.index("stop_for_restart 8"))
+        self.assertLess(body.index("stop_for_restart 8"), body.index("run_verify 8 1"))
+
+    def test_stopping_for_a_restart_only_happens_in_an_interactive_run(self) -> None:
+        match = re.search(
+            r"^stop_for_restart\(\) \{\n.*?^\}$",
+            _script_text(),
+            re.MULTILINE | re.DOTALL,
+        )
+        assert match, "stop_for_restart() not found"
+        for mode, failed, code, carried_on in (
+            ("interactive", 0, 0, False),
+            ("interactive", 1, 1, False),
+            ("dry", 0, 0, True),
+            ("verify", 0, 0, True),
+        ):
+            with self.subTest(mode=mode, failed=failed):
+                program = (
+                    "set -euo pipefail\nsay() { printf '%s\\n' \"$*\"; }\n"
+                    f"MODE={mode}\nFAILED={failed}\n{match.group(0)}\n"
+                    "stop_for_restart 8\necho carried-on\n"
+                )
+                done = subprocess.run(
+                    ["bash", "-c", program], capture_output=True, text=True, check=False
+                )
+                self.assertEqual(done.returncode, code, done.stderr)
+                self.assertEqual("carried-on" in done.stdout, carried_on)
+                if mode == "interactive":
+                    self.assertIn("--verify --only 8", done.stdout)
+                    self.assertIn("--from 9", done.stdout)
+
     def test_unknown_arguments_and_unknown_steps_are_refused(self) -> None:
         for args in (
             ["--bogus"],
             ["--dry-run", "--only", "99"],
             ["--only", "x"],
             ["--only"],
+            ["--from"],
+            ["--from", "x"],
+            ["--dry-run", "--from", "99"],
+            ["--dry-run", "--from", "9", "--only", "8"],
         ):
             with self.subTest(args=args), tempfile.TemporaryDirectory() as tmp:
                 done, marker = _run(args, Path(tmp))

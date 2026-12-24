@@ -171,7 +171,9 @@ What it does, and what it refuses:
   from the checksum list.
 - `--dry-run` prints every block and runs nothing, on any machine. `--verify` runs only the
   Verify blocks (the Final check below; step 1's check only passes on a clean host).
-  `--only N` works on step N only.
+  `--only N` works on step N only. `--from N` works on step N and every step after it.
+- After step 8's commands it asks you to restart the host and stops. After the restart,
+  run `--verify --only 8`, and when it matches, carry on with `--from 9`.
 
 Run the dry run before you trust the script, and run it for real first on a host you can
 restore from the step 1 snapshot. Whether a real run works on the host is not proven by
@@ -650,20 +652,30 @@ from systemd's domain (`init_t`). It does not turn SELinux off or make any domai
 permissive. Without it Squid does not start. `semodule` is part of the base system, so
 nothing new is installed for it, and the module stays across reboots.
 
-`cp -pn` never overwrites a file, so you can run this block again and the backup of the
-original config stays the original.
+The Squid package assumes its own user, `squid`, and POLARIS does not use it (ADR 0016).
+Two of its files are replaced:
+
+- `tmpfiles.d/squid.conf`: the package's version gives the log folder back to `squid` at
+  every restart, and then Squid cannot open its log. Ours names `polaris-proxy` and also
+  repairs the files inside, which a package upgrade hands to `squid`.
+- `logrotate/squid`: rotation now asks systemd to signal Squid, not `squid -k rotate`.
+
+`cp -pn` never overwrites a file, so you can run this block again and the backups of the
+package's own files stay originals.
 
 **Commands (run as admin)**
 
 ```bash
 sudo dnf -y install squid
 sudo cp -pn /etc/squid/squid.conf /etc/squid/squid.conf.orig
-sudo install -d -o polaris-proxy -g polaris-proxy -m 0750 /var/log/squid /var/spool/squid
-sudo chown -R polaris-proxy:polaris-proxy /var/log/squid /var/spool/squid
+sudo cp -pn /etc/logrotate.d/squid /etc/squid/logrotate.squid.orig
+sudo install -o root -g root -m 0644 "$D/tmpfiles.d/squid.conf" /etc/tmpfiles.d/squid.conf
+sudo systemd-tmpfiles --create squid.conf
 sudo install -o root -g polaris-proxy -m 0640 "$D/squid/squid.conf" /etc/squid/squid.conf
 sudo install -d -o root -g root -m 0755 /etc/systemd/system/squid.service.d
 sudo install -o root -g root -m 0644 "$D/squid/squid.service.d/10-polaris-proxy.conf" /etc/systemd/system/squid.service.d/10-polaris-proxy.conf
-sudo restorecon -Rv /etc/squid /var/log/squid /var/spool/squid
+sudo install -o root -g root -m 0644 "$D/logrotate/squid" /etc/logrotate.d/squid
+sudo restorecon -Rv /etc/squid /var/log/squid /var/spool/squid /etc/tmpfiles.d/squid.conf /etc/logrotate.d/squid
 sudo squid -k parse -f /etc/squid/squid.conf
 sudo semodule -i "$D/selinux/polaris_squid_nnp.cil"
 sudo systemctl daemon-reload
@@ -672,7 +684,13 @@ sudo systemctl enable --now squid
 
 **Verify**
 
+**Restart the host first** (`sudo systemctl reboot`, then log in again). A problem with
+folder ownership only shows after a restart. Then run:
+
 ```bash
+test "$(stat -c %Y /etc/tmpfiles.d/squid.conf)" -lt "$(date -d "$(uptime -s)" +%s)" && echo rebooted-since-install
+sudo stat -c '%a %U:%G %n' /run/squid /var/log/squid /var/spool/squid
+sudo stat -c '%U:%G %n' /var/log/squid/access.log /var/log/squid/cache.log
 ps -eo user:20=,comm= | awk '$2 ~ /squid/ {print $1}' | sort -u
 ps -eZ | awk '$NF ~ /squid/ {print $1}' | sort -u
 sudo semodule -l | grep -x polaris_squid_nnp
@@ -680,13 +698,22 @@ sudo ss -H -ltn 'sport = :3128' | awk '{print $4}'
 curl -sS -o /dev/null -w 'allowed %{http_connect}\n' -x http://127.0.0.1:3128 https://api.anthropic.com/
 for url in https://example.com/ https://api.anthropic.com:8443/ https://192.0.2.1/; do curl -sS -o /dev/null -w 'denied %{http_connect}\n' -x http://127.0.0.1:3128 "$url" 2>/dev/null || true; done
 curl -sS -o /dev/null -w 'plain-http %{http_code}\n' -x http://127.0.0.1:3128 http://api.anthropic.com/
-sudo grep -c TCP_DENIED /var/log/squid/access.log
+sudo tail -n 5 /var/log/squid/access.log | grep -c TCP_DENIED
+sudo systemctl kill --kill-who=main -s USR1 squid.service
+sleep 1; systemctl is-active squid
+sudo logrotate -d /etc/logrotate.d/squid 2>&1 | grep -c '^error:' || true
 sudo ausearch -m avc -ts boot 2>&1
 ```
 
 **Expected output**
 
 ```text
+rebooted-since-install
+750 polaris-proxy:polaris-proxy /run/squid
+770 polaris-proxy:root /var/log/squid
+750 polaris-proxy:polaris-proxy /var/spool/squid
+polaris-proxy:polaris-proxy /var/log/squid/access.log
+polaris-proxy:polaris-proxy /var/log/squid/cache.log
 polaris-proxy
 system_u:system_r:squid_t:s0
 polaris_squid_nnp
@@ -697,29 +724,40 @@ denied 403
 denied 403
 plain-http 403
 4
+active
+0
 <no matches>
 ```
 
-Reading it: Squid runs as `polaris-proxy`, in the `squid_t` SELinux domain, with the
-module installed; it listens on loopback only; the allowed name works; a different host,
-a wrong port and a raw IP are refused with 403; plain HTTP is refused; the log holds four
-denials (one per refused request above, on a fresh log); and SELinux logged no denial.
+Reading it: the host has restarted since the step's files were installed; the folders and
+logs still belong to `polaris-proxy` (the log folder's group is `root`, so that logrotate
+can rename files); Squid runs as `polaris-proxy`, in the `squid_t` SELinux domain, with
+the module installed; it listens on loopback only; the allowed name works; a different
+host, a wrong port and a raw IP are refused with 403; plain HTTP is refused; the last
+requests hold four denials; Squid stays up when told to reopen its logs; a dry run of
+logrotate reports no error; and SELinux logged no denial. If `rebooted-since-install` is
+missing, restart the host and run Verify again.
 
-**If Squid failed to start before the module was in this step** (the service exits with
-status 1 and `ausearch` shows `nnp_transition` denied), your files are already in place.
-Copy the current `deploy/system` and a new checksum list to the host ("Before you
-start"), and check that the backup is still the original: this must print `0`.
+The dry run and the signal do not show that the weekly timer may do the same under
+SELinux. After the first weekly rotation, look at `journalctl -u logrotate` and
+`sudo ausearch -m avc -ts recent`.
+
+**If Squid failed to start with an earlier version of this step** (`ausearch` shows
+`nnp_transition` denied, or Squid says it cannot open `access.log`), your files are
+already in place. Copy the current `deploy/system` and a new checksum list to the host
+("Before you start"), and check that the backup of the config is still the original: this
+must print `0`.
 
 ```bash
 sudo grep -c 'POLARIS egress proxy' /etc/squid/squid.conf.orig
 ```
 
-Then run this step's commands again, and restart the host before you run Verify.
-`ausearch -ts boot` lists every denial since the last start, so without a restart it
-still shows the old ones. The restart also shows that the module stays.
+Then run this step's commands again, restart the host and run Verify. The restart also
+clears old denials from `ausearch -ts boot`.
 
-If Squid still does not start, stop and keep the `ausearch` output. Do not add rules from
-`audit2allow`, and do not make anything permissive.
+If Squid still does not start, stop and keep the output of `ausearch` and of
+`sudo journalctl -u squid -b`. Do not add rules from `audit2allow`, and do not make
+anything permissive.
 
 If `allowed` shows 503 instead of 200, the host has no outbound internet. That is a
 network problem to fix with your provider, not a Squid problem.
@@ -731,6 +769,10 @@ sudo systemctl disable --now squid
 sudo semodule -r polaris_squid_nnp
 sudo rm /etc/systemd/system/squid.service.d/10-polaris-proxy.conf
 sudo cp -p /etc/squid/squid.conf.orig /etc/squid/squid.conf
+sudo cp -p /etc/squid/logrotate.squid.orig /etc/logrotate.d/squid
+sudo rm /etc/tmpfiles.d/squid.conf
+sudo chown -R squid:squid /var/log/squid /var/spool/squid
+sudo systemd-tmpfiles --create squid.conf
 sudo systemctl daemon-reload
 ```
 
@@ -1369,6 +1411,9 @@ Run each step's Verify again, in order, and compare with its Expected output. Do
 once after step 14, and again after every future `dnf upgrade` (steps 7 to 14 first,
 because those packages can change the cage), and after any reboot. Check once a month
 that your snapshot still exists and that you know how to restore it.
+
+If a `dnf upgrade` updated Squid, restart the host and run step 8's Verify. The package
+hands the log files to `squid` during an upgrade, and the restart gives them back.
 
 What this runbook cannot prove: that an agent job, running under its own systemd unit,
 cannot read secrets, cannot reach a non-allowlisted host, and that an outside scan shows

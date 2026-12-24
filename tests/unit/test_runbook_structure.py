@@ -310,8 +310,43 @@ class RunbookContentTest(unittest.TestCase):
         backups = [ln for ln in commands.splitlines() if ln.endswith(".orig")]
         self.assertEqual(
             backups,
-            ["sudo cp -pn /etc/squid/squid.conf /etc/squid/squid.conf.orig"],
+            [
+                "sudo cp -pn /etc/squid/squid.conf /etc/squid/squid.conf.orig",
+                "sudo cp -pn /etc/logrotate.d/squid /etc/squid/logrotate.squid.orig",
+            ],
         )
+
+    def test_squid_step_sets_ownership_from_the_override_before_start(self) -> None:
+        """S2: install, boot and upgrade use one source for who owns the logs."""
+        commands = _fenced(self._squid_step().parts["Commands (run as admin)"], "bash")[
+            0
+        ]
+        lines = commands.splitlines()
+        create = "sudo systemd-tmpfiles --create squid.conf"
+        self.assertIn(create, lines)
+        self.assertLess(
+            lines.index(create), lines.index("sudo systemctl enable --now squid")
+        )
+        self.assertNotRegex(commands, r"chown|install -d [^\n]*/var/(log|spool)/squid")
+
+    def test_squid_step_is_verified_after_a_restart_with_ownership(self) -> None:
+        """S2: the failure only showed after a reboot, so the check must follow one."""
+        parts = self._squid_step().parts
+        self.assertRegex(parts["Verify"], r"(?i)restart the host")
+        verify = _fenced(parts["Verify"], "bash")[0]
+        for needed in (
+            "uptime -s",
+            "/var/log/squid/access.log",
+            "USR1",
+            "logrotate -d",
+        ):
+            self.assertIn(needed, verify)
+        for line in (
+            "rebooted-since-install",
+            "770 polaris-proxy:root /var/log/squid",
+            "polaris-proxy:polaris-proxy /var/log/squid/access.log",
+        ):
+            self.assertIn(line + "\n", parts["Expected output"])
 
     def test_folder_modes_match_the_decisions(self) -> None:
         """S1: the secrets folder is 0700 polaris and the agent cannot enter /etc/polaris."""

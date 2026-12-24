@@ -1,0 +1,24 @@
+# POLARIS log rotation for the egress proxy.   [privileged file]
+# Installed to /etc/logrotate.d/squid by docs/runbook.md, "Host hardening (M0)", step 8.
+# It replaces the package's file; a package upgrade keeps this one.
+#
+# Serves: S2 (every refused request is logged). What it protects: the record of what the
+# agent tried to reach, and the disk it is written to.
+#
+# The package's file ran `squid -k rotate`. Run by root, that command switches to the
+# user `squid`, which has no rights on this host, and its errors were thrown away. So
+# systemd sends Squid the "reopen your logs" signal (USR1) instead (ADR 0016). A failure
+# is not hidden: it shows in `journalctl -u logrotate`.
+/var/log/squid/*.log {
+    weekly
+    rotate 5
+    compress
+    delaycompress
+    notifempty
+    missingok
+    nocreate
+    sharedscripts
+    postrotate
+        /usr/bin/systemctl kill --kill-who=main -s USR1 squid.service
+    endscript
+}
