@@ -389,10 +389,14 @@ class RunbookContentTest(unittest.TestCase):
 
     def test_rotation_check_shows_every_other_error(self) -> None:
         for error in (
-            'error: skipping "/var/log/squid/access.log" because parent directory '
-            "has insecure permissions",
-            "error: error opening state file /var/lib/logrotate/logrotate.status: "
-            "Permission denied",
+            (
+                'error: skipping "/var/log/squid/access.log" because parent directory '
+                "has insecure permissions"
+            ),
+            (
+                "error: error opening state file /var/lib/logrotate/logrotate.status: "
+                "Permission denied"
+            ),
         ):
             with self.subTest(error=error):
                 out = self._run_rotation_check(self.NEVER_RUN + error + "\n")
