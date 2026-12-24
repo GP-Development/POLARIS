@@ -5,7 +5,7 @@ status: not_started
 priority: P0
 produces: []
 blocked_by: [T-020]
-updated: 2026-12-02
+updated: 2026-12-24
 roadmap: "Stage P — Prepare (no code)"
 ---
 
@@ -31,3 +31,4 @@ Claude Code must not do this step. It may only explain it or update docs afterwa
 ## Notes
 
 - Roadmap line covered: with a lifecycle rule (14 daily, 8 weekly)
+- 2026-12-24: deferred by the owner (no routine backups for now; ADR 0021). Still wanted before the M2 backup work (T-175).

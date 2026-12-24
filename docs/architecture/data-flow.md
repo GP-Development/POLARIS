@@ -37,6 +37,16 @@ to the local proxy on `127.0.0.1` port 3128. The proxy then decides where traffi
 Trust boundary: the agent is untrusted. Everything it sends leaves through this one
 path, and every attempt, allowed or denied, is logged.
 
+### The agent's model login (runbook step 16)
+
+Once, by hand: the owner runs `claude auth login` as `claude-svc`. Claude Code prints an
+address, the owner approves it in a browser on their own computer and pastes a one-time
+code back over SSH. Claude Code trades the code for a login through the proxy and writes
+it to `/var/lib/claude-svc/.claude/.credentials.json` (mode 0600). Jobs run as
+`claude-svc` and use that file, and Claude Code renews it in place. If the process dies
+before the file is written, nothing is stored and the owner starts again. Not yet seen on
+a host (ADR 0022).
+
 ### Job sandbox (S1)
 
 A job runs as the unit `polaris-job@<job-id>`, as `claude-svc`. What the unit lets it

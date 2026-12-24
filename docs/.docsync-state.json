@@ -19,7 +19,9 @@
     "0017",
     "0018",
     "0019",
-    "0020"
+    "0020",
+    "0021",
+    "0022"
   ],
   "adrs": {
     "0001": "77eb3150bf8d72c8",
@@ -50,7 +52,7 @@
       "verified_against": {}
     },
     "data-flow": {
-      "fingerprint": "d4c512929a6b28f0",
+      "fingerprint": "5d70b87948db288b",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-24",
@@ -116,20 +118,20 @@
       "verified_against": {}
     },
     "runbook": {
-      "fingerprint": "fcaab5fe93cbb118",
+      "fingerprint": "e9104084f4d0fec5",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-24",
-        "note": "Re-read step 15; changed only the sentence on whether Expected output was seen on a host, per the owner's report of 2026-12-24. Commands, Verify and deploy/system/** are unchanged."
+        "note": "Re-read the whole runbook against deploy/system/** (setup-host.sh gained step_16); step 16 blocks match the script; fixed step 13 Undo wording. Not run on a host."
       },
       "path": "docs/runbook.md",
-      "reviewed_fingerprint": "fcaab5fe93cbb118",
+      "reviewed_fingerprint": "e9104084f4d0fec5",
       "verified_against": {
-        "path:deploy/system/**": "aadb175fa6951570"
+        "path:deploy/system/**": "d3c540a192918d57"
       }
     },
     "security": {
-      "fingerprint": "b72b2f248579f129",
+      "fingerprint": "7651e2c1530399f1",
       "last_review": {
         "by": "bootstrap",
         "date": "2026-12-02",
@@ -140,7 +142,7 @@
       "verified_against": {}
     },
     "security-controls": {
-      "fingerprint": "f3773c696d94c345",
+      "fingerprint": "d75deb84239ce70c",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-19",

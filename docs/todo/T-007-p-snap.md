@@ -1,11 +1,11 @@
 ---
 id: T-007
 title: "Take the clean-boot snapshot of the host"
-status: not_started
+status: done
 priority: P0
 produces: []
 blocked_by: [T-006]
-updated: 2026-12-02
+updated: 2026-12-24
 roadmap: "Stage P — Prepare (no code)"
 ---
 
@@ -25,10 +25,11 @@ Claude Code must not do this step. It may only explain it or update docs afterwa
 
 ## Definition of done
 
-- [ ] A snapshot of the clean boot disk exists and its restore path is known.
+- [x] A snapshot of the clean boot disk exists and its restore path is known.
 - [ ] The date it was taken is noted here (no resource IDs).
-- [ ] The owner has recorded the result in this TODO's Notes (no secrets, no identifying data) and set the status.
+- [x] The owner has recorded the result in this TODO's Notes (no secrets, no identifying data) and set the status.
 
 ## Notes
 
 - Roadmap line covered: Snapshot the clean host boot volume as the rollback point before hardening.
+- 2026-12-24: the owner reported this complete. The boxes rest on that report; Claude Code did not verify it. The snapshot date was not given, so that box is open.

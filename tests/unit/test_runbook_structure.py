@@ -457,7 +457,6 @@ class RunbookContentTest(unittest.TestCase):
             "sudoers",
             "polkit",
             "polaris-job@",
-            "claude setup-token",
             "CODEOWNERS",
             "policy.yml",
             "m0.sh",

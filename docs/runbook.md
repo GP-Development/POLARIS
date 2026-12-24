@@ -17,8 +17,8 @@ the commands. Sections are added as the build steps land.
 
 This section covers the Stage P host checks and the first part of M0 in
 `docs/plan/roadmap.md`: users, folders, SSH, firewall, automatic-update policy,
-PostgreSQL, the egress proxy, the egress firewall rule, the job sandbox unit and the
-pinned Claude Code install. It works
+PostgreSQL, the egress proxy, the egress firewall rule, the job sandbox unit, the
+pinned Claude Code install and the agent's one-time login. It works
 on any provider. It contains nothing about one provider.
 
 You do every step yourself, as **admin**, over SSH. An agent never holds a sudo shell on
@@ -61,8 +61,9 @@ Do this with your provider, using its own tools:
 - Backup credentials (used from a later milestone) can create objects but not read or
   delete them. Nothing in M0 needs them yet.
 
-**Secrets.** M0 creates no secret and no secret file. Later, secrets are files in
-`/etc/polaris/secrets`, never in environment variables, shell history or chat.
+**Secrets.** M0 creates one secret: the agent's model login (step 16), a file that only
+`claude-svc` can read. Later, POLARIS's own secrets are files in `/etc/polaris/secrets`.
+Secrets are never in environment variables, shell history or chat.
 
 **Two keys, never one.** Make two key pairs on your own computer: one for the admin
 account (step 3) and a separate one for ops-agent (step 11). Never reuse the admin key
@@ -1302,8 +1303,8 @@ sudo systemctl daemon-reload
 sudo rmdir /var/lib/claude-svc/.claude
 ```
 
-`rmdir` only removes an empty folder. If `claude setup-token` has already stored a login
-there, keep the folder.
+`rmdir` only removes an empty folder. If step 16 has already stored a login there, keep the
+folder.
 
 ### Step 14 — Install the polkit rule (polaris may start and stop job units only)
 
@@ -1580,10 +1581,91 @@ sudo rpm -e --allmatches gpg-pubkey-1a7ecace
 
 The last line makes rpm forget the signing key.
 
+### Step 16 — Log claude-svc in through the proxy
+
+**What and why**
+
+Agent jobs call the model with your Claude subscription. This step logs the `claude-svc`
+user in once. It is the first POLARIS secret on this host.
+
+The command is `claude auth login`, not the roadmap's `claude setup-token` (ADR 0022).
+`setup-token` only prints a long-lived token, which would then have to live in an
+environment variable. `auth login` writes the login to a file that only `claude-svc` can
+read: `/var/lib/claude-svc/.claude/.credentials.json`, mode `0600`, in a folder with mode
+`0700`. You never see or copy the token.
+
+The login goes through the proxy, like every other connection of this user (invariant
+S2). The block checks the proxy and the egress rule first and starts nothing if either is
+not active.
+
+What this does not protect against: a job also runs as `claude-svc`, so an agent that is
+tricked can read this file. The proxy limits where it could send it, but the model service
+itself is on the allowlist.
+
+**Before you run it.** Steps 8, 10, 13 and 15 must be done and their Verify must match.
+You need a browser on your own computer, signed in to your own Claude account.
+
+**Commands (run as admin)**
+
+```bash
+if systemctl is-active --quiet squid &&
+  systemctl is-active --quiet polaris-egress.service &&
+  sudo nft list table inet polaris_egress >/dev/null; then
+  sudo -u claude-svc -H sh -c 'cd && HTTPS_PROXY=http://127.0.0.1:3128 claude auth login'
+else
+  echo 'STOP: the login did not start. The proxy or the egress rule is not active (steps 8 and 10).'
+  false
+fi
+```
+
+The program prints a web address. If it asks how to log in, choose your Claude
+subscription, not the Console. Open the address in the browser on your own computer (not
+on the host), approve, and paste the code it shows back into the SSH terminal. The code
+works once. Never paste the address, the code or the credentials file into a chat, an
+issue or this repository.
+
+**Verify**
+
+```bash
+sudo -u claude-svc -H sh -c 'cd && claude auth status' >/dev/null; echo "logged in: exit $?"
+sudo -u claude-svc -H sh -c 'cd && claude auth status' | grep -o '"authMethod": *"[^"]*"'
+sudo stat -c '%a %U:%G %n' /var/lib/claude-svc/.claude /var/lib/claude-svc/.claude/.credentials.json
+sudo grep -c 'TCP_TUNNEL/200 .* CONNECT platform\.claude\.com:443' /var/log/squid/access.log
+```
+
+**Expected output**
+
+```text
+logged in: exit 0
+"authMethod": "claude.ai"
+700 claude-svc:claude-svc /var/lib/claude-svc/.claude
+600 claude-svc:claude-svc /var/lib/claude-svc/.claude/.credentials.json
+<a number, 1 or more>
+```
+
+The last number counts connections through the proxy to the login service. Right after the
+login, `0` means it did not go through the proxy: stop. Later it can be `0` because the
+weekly log rotation started a new log. Do not run `claude auth status` without the
+filters above where others can see your screen, because it prints your account details.
+
+The exact prompts, and whether the three allowed names are enough for the login, have not
+yet been seen on a host. If the login hangs or fails, look for `TCP_DENIED` in
+`/var/log/squid/access.log` and stop. Do not add a name to the allowlist by hand.
+
+**From now on a snapshot of this VM holds this login.** Treat it like the secret itself:
+do not share or upload it. If you lose control of the host or a snapshot, end the session
+from your Claude account settings and log in again.
+
+**Undo**
+
+```bash
+sudo -u claude-svc -H sh -c 'cd && HTTPS_PROXY=http://127.0.0.1:3128 claude auth logout'
+```
+
 ### Final check
 
 Run each step's Verify again, in order, and compare with its Expected output. Do this
-once after step 15, and again after every future `dnf upgrade` (steps 7 to 14 first,
+once after step 16, and again after every future `dnf upgrade` (steps 7 to 14 first,
 because those packages can change the cage), and after any reboot. Check once a month
 that your snapshot still exists and that you know how to restore it.
 
@@ -1607,7 +1689,6 @@ These belong to later steps. Each points to its line in `docs/plan/roadmap.md`:
 | Snippet-message format in `docs/ops-agent.md` | M0, "Ops agent", third item |
 | Starting `polaris-job@<job-id>`: the real `ExecStart` (the job runner) and each job's folder; the unit file itself is step 13 | M1, build steps 4 and 5 |
 | Adding `polaris.service` restart to the polkit rule (the rule itself is step 14) | M0, "Egress proxy and job unit", fourth item, "from M2" (T-056) |
-| One-time `claude setup-token` login as `claude-svc` | M0, "Egress proxy and job unit", fifth item |
 | `CODEOWNERS`, `policy.yml`, `gitleaks`, `merge_mode` (in each managed repo) | M0, "GitHub and repo controls" |
 | The M0 exit test `tests/invariants/m0.sh` | M0, "Exit test" |
 | Provider work: instance creation, cloud firewall, IAM, backup bucket policy | Your private plan |
