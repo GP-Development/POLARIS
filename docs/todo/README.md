@@ -15,7 +15,7 @@ generated_by: scripts/docsync.py
 
 The work tracker. One file per item under `docs/todo/`; edit the item, never this page. Create items with `python3 scripts/docsync.py new-todo <slug> --title "..." --priority P2`. Ids are permanent: a bad idea becomes `dropped` with a `## Why dropped`, never a deletion. Each item points at a section of the reference plan (`docs/plan/roadmap.md`) or says `none`.
 
-not_started: 347 · in_progress: 2 · blocked: 0 · in_review: 21 · done: 20 · dropped: 0
+not_started: 335 · in_progress: 2 · blocked: 0 · in_review: 8 · done: 45 · dropped: 0
 
 Last update: 2026-12-24
 
@@ -49,34 +49,34 @@ Last update: 2026-12-24
 | [T-027](T-027-p-denylist.md) | Create the local identity denylist outside the repo | done | P0 | 2026-12-24 | Stage P — Prepare (no code) |
 | [T-028](T-028-p-hookspath.md) | Point git at the repo hooks in the owner's clone | done | P0 | 2026-12-24 | Stage P — Prepare (no code) |
 | [T-029](T-029-p-done.md) | Sign off Stage P: every credential exists with the narrowest scope | done | P0 | 2026-12-24 | Stage P — Prepare (no code) |
-| [T-030](T-030-m0-ssh-files.md) | Review the sshd hardening files and runbook steps | in_review | P0 | 2026-12-02 | M0 — Hardening / Host and users |
-| [T-031](T-031-m0-ssh-apply.md) | Apply the sshd hardening on the host | not_started | P0 | 2026-12-02 | M0 — Hardening / Host and users |
-| [T-032](T-032-m0-fw-files.md) | Review the host firewall runbook step | in_review | P0 | 2026-12-02 | M0 — Hardening / Host and users |
-| [T-033](T-033-m0-fw-apply.md) | Apply the inbound-22-only host firewall | not_started | P0 | 2026-12-02 | M0 — Hardening / Host and users |
-| [T-034](T-034-m0-cloudfw.md) | Set the cloud security list to allow inbound 22 only | not_started | P0 | 2026-12-02 | M0 — Hardening / Host and users |
-| [T-035](T-035-m0-upd-files.md) | Review the updates-by-hand files and runbook step | in_review | P0 | 2026-12-02 | M0 — Hardening / Host and users |
-| [T-036](T-036-m0-upd-apply.md) | Apply the updates-by-hand policy on the host | not_started | P0 | 2026-12-02 | M0 — Hardening / Host and users |
+| [T-030](T-030-m0-ssh-files.md) | Review the sshd hardening files and runbook steps | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
+| [T-031](T-031-m0-ssh-apply.md) | Apply the sshd hardening on the host | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
+| [T-032](T-032-m0-fw-files.md) | Review the host firewall runbook step | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
+| [T-033](T-033-m0-fw-apply.md) | Apply the inbound-22-only host firewall | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
+| [T-034](T-034-m0-cloudfw.md) | Set the cloud security list to allow inbound 22 only | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
+| [T-035](T-035-m0-upd-files.md) | Review the updates-by-hand files and runbook step | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
+| [T-036](T-036-m0-upd-apply.md) | Apply the updates-by-hand policy on the host | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
 | [T-037](T-037-m0-upd-cadence.md) | Write the interim update cadence into the runbook | not_started | P0 | 2026-12-02 | M0 — Hardening / Host and users |
 | [T-040](T-040-m0-ccpin.md) | Pin Claude Code on the host and document the owner's update step | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
-| [T-041](T-041-m0-users-files.md) | Review the users-and-groups runbook step | in_review | P0 | 2026-12-02 | M0 — Hardening / Host and users |
-| [T-042](T-042-m0-users-apply.md) | Create the POLARIS users and groups on the host | not_started | P0 | 2026-12-02 | M0 — Hardening / Host and users |
-| [T-043](T-043-m0-dirs-files.md) | Review the folders-and-modes runbook step | in_review | P0 | 2026-12-02 | M0 — Hardening / Host and users |
-| [T-044](T-044-m0-dirs-apply.md) | Create the POLARIS folders with their modes on the host | not_started | P0 | 2026-12-02 | M0 — Hardening / Host and users |
-| [T-045](T-045-m0-pg-files.md) | Review the PostgreSQL socket-only files and runbook step | in_review | P0 | 2026-12-02 | M0 — Hardening / Host and users |
-| [T-046](T-046-m0-pg-apply.md) | Install PostgreSQL 16 socket-only on the host | not_started | P0 | 2026-12-02 | M0 — Hardening / Host and users |
-| [T-047](T-047-m0-squid-files.md) | Review the Squid egress proxy files and runbook step | in_review | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
-| [T-048](T-048-m0-squid-apply.md) | Install the Squid egress proxy on the host | not_started | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
-| [T-049](T-049-m0-nft-files.md) | Review the nftables egress rule and runbook step | in_review | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
-| [T-050](T-050-m0-nft-apply.md) | Load the nftables egress rule on the host | not_started | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
-| [T-051](T-051-m0-job-net.md) | Write the job unit's network isolation settings | in_review | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
-| [T-052](T-052-m0-job-fs.md) | Write the job unit's filesystem sandbox settings | in_review | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
-| [T-053](T-053-m0-job-priv.md) | Write the job unit's user, privilege and resource limits | in_review | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
-| [T-054](T-054-m0-job-install.md) | Install the job unit on the host | not_started | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
-| [T-055](T-055-m0-polkit.md) | Write the polkit rule letting polaris start and stop job units only | in_review | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
+| [T-041](T-041-m0-users-files.md) | Review the users-and-groups runbook step | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
+| [T-042](T-042-m0-users-apply.md) | Create the POLARIS users and groups on the host | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
+| [T-043](T-043-m0-dirs-files.md) | Review the folders-and-modes runbook step | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
+| [T-044](T-044-m0-dirs-apply.md) | Create the POLARIS folders with their modes on the host | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
+| [T-045](T-045-m0-pg-files.md) | Review the PostgreSQL socket-only files and runbook step | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
+| [T-046](T-046-m0-pg-apply.md) | Install PostgreSQL 16 socket-only on the host | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
+| [T-047](T-047-m0-squid-files.md) | Review the Squid egress proxy files and runbook step | done | P0 | 2026-12-24 | M0 — Hardening / Egress proxy and job unit |
+| [T-048](T-048-m0-squid-apply.md) | Install the Squid egress proxy on the host | done | P0 | 2026-12-24 | M0 — Hardening / Egress proxy and job unit |
+| [T-049](T-049-m0-nft-files.md) | Review the nftables egress rule and runbook step | done | P0 | 2026-12-24 | M0 — Hardening / Egress proxy and job unit |
+| [T-050](T-050-m0-nft-apply.md) | Load the nftables egress rule on the host | done | P0 | 2026-12-24 | M0 — Hardening / Egress proxy and job unit |
+| [T-051](T-051-m0-job-net.md) | Write the job unit's network isolation settings | done | P0 | 2026-12-24 | M0 — Hardening / Egress proxy and job unit |
+| [T-052](T-052-m0-job-fs.md) | Write the job unit's filesystem sandbox settings | done | P0 | 2026-12-24 | M0 — Hardening / Egress proxy and job unit |
+| [T-053](T-053-m0-job-priv.md) | Write the job unit's user, privilege and resource limits | done | P0 | 2026-12-24 | M0 — Hardening / Egress proxy and job unit |
+| [T-054](T-054-m0-job-install.md) | Install the job unit on the host | done | P0 | 2026-12-24 | M0 — Hardening / Egress proxy and job unit |
+| [T-055](T-055-m0-polkit.md) | Write the polkit rule letting polaris start and stop job units only | done | P0 | 2026-12-24 | M0 — Hardening / Egress proxy and job unit |
 | [T-056](T-056-m0-polkit-restart.md) | Extend the polkit rule to restart polaris.service | not_started | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
-| [T-057](T-057-m0-polkit-install.md) | Install the polkit rule and check its SELinux context | not_started | P0 | 2026-12-02 | M0 — Hardening / Egress proxy and job unit |
-| [T-058](T-058-m0-setup-token-doc.md) | Write the runbook step for the one-time claude-svc login | in_review | P0 | 2026-12-24 | M0 — Hardening / Egress proxy and job unit |
-| [T-059](T-059-m0-setup-token.md) | Log in once as claude-svc with claude setup-token | not_started | P0 | 2026-12-24 | M0 — Hardening / Egress proxy and job unit |
+| [T-057](T-057-m0-polkit-install.md) | Install the polkit rule and check its SELinux context | done | P0 | 2026-12-24 | M0 — Hardening / Egress proxy and job unit |
+| [T-058](T-058-m0-setup-token-doc.md) | Write the runbook step for the one-time claude-svc login | done | P0 | 2026-12-24 | M0 — Hardening / Egress proxy and job unit |
+| [T-059](T-059-m0-setup-token.md) | Log in once as claude-svc with claude setup-token | done | P0 | 2026-12-24 | M0 — Hardening / Egress proxy and job unit |
 | [T-060](T-060-m0-codeowners.md) | Write the CODEOWNERS template for managed repos | not_started | P0 | 2026-12-02 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-061](T-061-m0-policy-wf.md) | Write the policy.yml workflow skeleton for managed repos | not_started | P0 | 2026-12-02 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-062](T-062-m0-policy-protected.md) | Add the protected-paths rule to policy.yml | not_started | P0 | 2026-12-02 | M0 — Hardening / GitHub and repo controls (in each managed repo) |

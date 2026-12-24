@@ -1,11 +1,11 @@
 ---
 id: T-044
 title: "Create the POLARIS folders with their modes on the host"
-status: not_started
+status: done
 priority: P0
 produces: []
 blocked_by: [T-043, T-029]
-updated: 2026-12-02
+updated: 2026-12-24
 roadmap: "M0 — Hardening / Host and users"
 ---
 
@@ -25,11 +25,12 @@ Claude Code must not do this step. It may only explain it or update docs afterwa
 
 ## Definition of done
 
-- [ ] The runbook step's Verify output matches its Expected output on the host.
+- [x] The runbook step's Verify output matches its Expected output on the host.
 - [ ] The date applied is noted here (no host names or IPs).
-- [ ] The owner has recorded the result in this TODO's Notes (no secrets, no identifying data) and set the status.
+- [x] The owner has recorded the result in this TODO's Notes (no secrets, no identifying data) and set the status.
 
 ## Notes
 
 - Roadmap line covered: Folders: `/srv/polaris/mirrors` ..., `/etc/polaris/secrets` (0700 dir, 0600 files, owner polaris).
 - Security invariant(s): S1.
+- 2026-12-24: the owner reported that the step's Verify output matched its Expected output on the host. Claude Code did not see the host. The date applied was not given, so that box is open.

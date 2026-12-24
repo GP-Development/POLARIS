@@ -52,14 +52,14 @@
       "verified_against": {}
     },
     "data-flow": {
-      "fingerprint": "5d70b87948db288b",
+      "fingerprint": "e2bb529426d3b419",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-24",
-        "note": "Re-read the Agent egress table against deploy/system/squid/**: squid.conf gained only logfile_rotate 0, so no hop, allowlist or user changed and no edit is needed. Log ownership and rotation are in the runbook and controls, not a data flow boundary."
+        "note": "Re-read the whole page; updated the login and polkit sentences to the owner's 2026-12-24 host report. Flows otherwise match deploy/system."
       },
       "path": "docs/architecture/data-flow.md",
-      "reviewed_fingerprint": "d4c512929a6b28f0",
+      "reviewed_fingerprint": "e2bb529426d3b419",
       "verified_against": {
         "path:deploy/system/nftables/**": "f2be831dc052b5e8",
         "path:deploy/system/polkit/**": "415d1a40e3783138",
@@ -118,14 +118,14 @@
       "verified_against": {}
     },
     "runbook": {
-      "fingerprint": "e9104084f4d0fec5",
+      "fingerprint": "1d3689e3a89622e9",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-24",
-        "note": "Re-read the whole runbook against deploy/system/** (setup-host.sh gained step_16); step 16 blocks match the script; fixed step 13 Undo wording. Not run on a host."
+        "note": "Only change since the full read earlier this session is one step 16 sentence recording the owner's 2026-12-24 host result; deploy/system/** unchanged."
       },
       "path": "docs/runbook.md",
-      "reviewed_fingerprint": "e9104084f4d0fec5",
+      "reviewed_fingerprint": "1d3689e3a89622e9",
       "verified_against": {
         "path:deploy/system/**": "d3c540a192918d57"
       }
@@ -142,14 +142,14 @@
       "verified_against": {}
     },
     "security-controls": {
-      "fingerprint": "d75deb84239ce70c",
+      "fingerprint": "8950e4945c4301c0",
       "last_review": {
         "by": "claude-code",
-        "date": "2026-12-19",
-        "note": "Re-read the controls register against .gitignore: the existing untracked-files row still matches its patterns, and the new private-plan row names private-plan.* and !private-plan.example.md as in .gitignore, with PrivatePlanTemplateTest as its test (path:.gitignore)"
+        "date": "2026-12-24",
+        "note": "Re-read the whole register against the repo after PR 24; updated rows for steps 8, 14 and 16 to say what the owner reported verified on 2026-12-24. Host not seen by Claude Code."
       },
       "path": "docs/security/controls.md",
-      "reviewed_fingerprint": "a48bda538b55c825",
+      "reviewed_fingerprint": "8950e4945c4301c0",
       "verified_against": {
         "path:.claude/settings.json": "4b35b8a2de653af1",
         "path:.github/workflows/**": "e333a833e3b06615",

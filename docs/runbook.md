@@ -1648,8 +1648,7 @@ login, `0` means it did not go through the proxy: stop. Later it can be `0` beca
 weekly log rotation started a new log. Do not run `claude auth status` without the
 filters above where others can see your screen, because it prints your account details.
 
-The exact prompts, and whether the three allowed names are enough for the login, have not
-yet been seen on a host. If the login hangs or fails, look for `TCP_DENIED` in
+The owner reported that this output matched on a host on 2026-12-24. If the login hangs or fails, look for `TCP_DENIED` in
 `/var/log/squid/access.log` and stop. Do not add a name to the allowlist by hand.
 
 **From now on a snapshot of this VM holds this login.** Treat it like the secret itself:
