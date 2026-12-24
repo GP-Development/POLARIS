@@ -36,7 +36,9 @@ amendment and the original text disagree, the amendment wins. The reasons are in
 2. **One hooks path.** There is no `.githooks/` and no `install_hooks.py`. The docsync
    check runs from `scripts/hooks/pre-commit`, next to the S12 identity check and the
    roadmap check. The install step stays `git config core.hooksPath scripts/hooks`
-   (`docs/process/session-loop.md`).
+   (`docs/process/session-loop.md`). The hook is committed as executable, and in cloud
+   sessions a `SessionStart` hook in `.claude/settings.json` runs the install step (amendment
+   15).
 3. **No third-party actions.** CI fetches the commit with the built-in read-only token,
    as the other workflows do, instead of `actions/checkout` and `setup-python`. The
    `documentation` job is `.github/workflows/docs-check.yml`. The `code` job (section
@@ -86,6 +88,12 @@ amendment and the original text disagree, the amendment wins. The reasons are in
     (`Read(//etc/polaris/secrets/**)`); a single `/` means project-relative.
 14. **Not implemented (Full tier):** anchor checks, `data/` schemas, `docs/workflows/`,
     branch-protection records. A `.docsync.toml` with `tier = "full"` is refused.
+15. **Cloud sessions enable the Git hook** ([ADR 0020](adr/0020-cloud-commit-hook.md)). A
+    cloud session starts from a fresh clone with `core.hooksPath` unset, so the pre-commit
+    hook did not run. A `SessionStart` hook now sets it when `CLAUDE_CODE_REMOTE` is `true`,
+    and only there. It cannot block a session: if it fails it prints a warning. Repository
+    hooks do not run in sessions with several repositories, and there the install step is
+    still needed by hand. Tested by `test_repo_hygiene.py::CloudCommitHookTest`.
 
 ---
 

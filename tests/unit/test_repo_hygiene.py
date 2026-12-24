@@ -17,8 +17,11 @@ Fictional fixtures only (S12). Standard-library unittest; pytest collects it too
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -145,7 +148,9 @@ class ClaudeSettingsTest(unittest.TestCase):
         # row in docs/security/controls.md and its own test.
         self.assertEqual(set(self.data), {"permissions", "hooks"})
         self.assertEqual(set(self.data["permissions"]), {"deny"})
-        self.assertEqual(set(self.data["hooks"]), {"PostToolUse", "Stop"})
+        self.assertEqual(
+            set(self.data["hooks"]), {"SessionStart", "PostToolUse", "Stop"}
+        )
 
     def test_docsync_hooks(self) -> None:
         post = self.data["hooks"]["PostToolUse"][0]
@@ -165,6 +170,109 @@ class ClaudeSettingsTest(unittest.TestCase):
         text = self.path.read_text(encoding="utf-8")
         self.assertNotRegex(text, r"sk-ant-[A-Za-z0-9_-]{8,}")
         self.assertNotRegex(text, r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+
+
+# The whole command, pinned: it runs by itself at the start of a session.
+SESSION_START = (
+    '[ "$CLAUDE_CODE_REMOTE" != true ] || '
+    'git -C "$CLAUDE_PROJECT_DIR" config core.hooksPath scripts/hooks || '
+    'echo "WARNING: pre-commit hook NOT enabled"'
+)
+
+
+def _git(repo: Path, *args: str, **env: str) -> subprocess.CompletedProcess[str]:
+    """git in `repo`, blind to this machine's own git settings and denylist."""
+    full = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(repo.parent),
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_AUTHOR_NAME": "owner",
+        "GIT_AUTHOR_EMAIL": "owner@example.com",
+        "GIT_COMMITTER_NAME": "owner",
+        "GIT_COMMITTER_EMAIL": "owner@example.com",
+        **env,
+    }
+    return subprocess.run(
+        ["git", "-C", str(repo), *args],
+        env=full,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+def _session_start(repo: Path, remote: str | None) -> None:
+    env = {"PATH": os.environ["PATH"], "CLAUDE_PROJECT_DIR": str(repo)}
+    env["HOME"] = str(repo.parent)
+    if remote is not None:
+        env["CLAUDE_CODE_REMOTE"] = remote
+    subprocess.run(["sh", "-c", SESSION_START], env=env, timeout=60, check=True)
+
+
+class CloudCommitHookTest(unittest.TestCase):
+    """S12: a fresh cloud clone must run the pre-commit hook (T-391)."""
+
+    def _tracked(self) -> list[tuple[str, str]]:
+        listing = subprocess.run(
+            ["git", "-C", str(REPO), "ls-files", "-s", "-z"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        out = []
+        for entry in filter(None, listing.split("\0")):
+            meta, name = entry.split("\t", 1)
+            out.append((meta.split()[0], name))
+        return out
+
+    def _clone(self) -> Path:
+        """What a fresh clone holds: tracked files, with the modes git records."""
+        tmp = tempfile.TemporaryDirectory(prefix="polaris-hook-")
+        self.addCleanup(tmp.cleanup)
+        repo = Path(tmp.name) / "repo"
+        for mode, name in self._tracked():
+            target = repo / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(REPO / name, target)
+            target.chmod(0o755 if mode == "100755" else 0o644)
+        for args in (("init", "-q"), ("add", "-A", "-f"), ("commit", "-qm", "start")):
+            done = _git(repo, *args)
+            self.assertEqual(done.returncode, 0, done.stderr)
+        return repo
+
+    def test_the_hook_is_committed_as_executable(self) -> None:
+        self.assertIn(("100755", "scripts/hooks/pre-commit"), self._tracked())
+
+    def test_the_session_start_command_is_exactly_this_one(self) -> None:
+        text = (REPO / ".claude" / "settings.json").read_text(encoding="utf-8")
+        entries = json.loads(text)["hooks"].get("SessionStart", [])
+        self.assertEqual(
+            entries, [{"hooks": [{"type": "command", "command": SESSION_START}]}]
+        )
+
+    def test_it_changes_git_settings_in_cloud_sessions_only(self) -> None:
+        for remote, want in (("true", "scripts/hooks"), ("false", ""), (None, "")):
+            with self.subTest(remote=remote):
+                repo = self._clone()
+                _session_start(repo, remote)
+                got = _git(repo, "config", "--local", "core.hooksPath")
+                self.assertEqual(got.stdout.strip(), want)
+
+    def test_a_cloud_clone_refuses_to_commit_an_email_address(self) -> None:
+        repo = self._clone()
+        _session_start(repo, "true")
+        (repo / "note.txt").write_text("nothing here\n", encoding="utf-8")
+        _git(repo, "add", "note.txt")
+        clean = _git(repo, "commit", "-m", "clean")
+        self.assertEqual(clean.returncode, 0, clean.stdout + clean.stderr)
+        # Built at run time, so this file holds no address for the hook to refuse.
+        address = "someone" + "@" + "mail.test"
+        (repo / "note.txt").write_text(f"{address}\n", encoding="utf-8")
+        _git(repo, "add", "note.txt")
+        refused = _git(repo, "commit", "-m", "planted")
+        self.assertNotEqual(refused.returncode, 0, refused.stdout + refused.stderr)
+        self.assertIn("S12", refused.stderr)
 
 
 class CitedPathsExistTest(unittest.TestCase):

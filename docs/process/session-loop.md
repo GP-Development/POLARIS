@@ -15,16 +15,24 @@ owner understands completely, so the owner reviews every plan and merges every P
 
 ## Where Claude Code runs
 
-On the owner's own machine, against a clone of this repo. **Never on the POLARIS host as
-the admin user.** Privileged files are written into `deploy/system/` in a PR and applied
-by the owner over SSH. An agent with a sudo shell on the host could undo the controls it
-is building.
+Usually in a Claude Code cloud session, which works on a fresh clone of this repo. It may
+also run on the owner's own machine. **Never on the POLARIS host as the admin user.**
+Privileged files are written into `deploy/system/` in a PR and applied by the owner over
+SSH. An agent with a sudo shell on the host could undo the controls it is building.
 
 ## One-time setup per clone
 
+**Cloud sessions** need nothing typed: a `SessionStart` hook in `.claude/settings.json`
+runs the first command below (ADR 0020). Check it with `git config core.hooksPath`, which
+must print `scripts/hooks`. If it prints nothing (for example in a session with several
+repositories, where repository hooks do not run), run the command yourself. The private
+denylist is not copied to the cloud, so a cloud commit is checked against the generic
+patterns only.
+
+**Your own machine:**
+
 ```bash
 git config core.hooksPath scripts/hooks          # S12 identity check
-chmod +x scripts/hooks/pre-commit                 # needed on Linux/macOS
 mkdir -p ~/.config/polaris
 $EDITOR ~/.config/polaris/denylist.txt            # real names, hosts, IDs; one per line
 ```
