@@ -1,11 +1,11 @@
 ---
 id: T-061
 title: "Write the policy.yml workflow skeleton for managed repos"
-status: not_started
+status: in_review
 priority: P0
 produces: [templates/managed-repo/.github/workflows/policy.yml, tests/unit/test_managed_repo_templates.py, docs/security/controls.md]
 blocked_by: [T-029]
-updated: 2026-12-02
+updated: 2026-12-24
 roadmap: "M0 — Hardening / GitHub and repo controls (in each managed repo)"
 ---
 
@@ -38,3 +38,6 @@ A CI workflow needs an ADR and a controls row the owner decides on (CLAUDE.md se
 
 - Roadmap line covered: `policy.yml` with its rules inline
 - Security invariant(s): S6.
+- Owner decision 2026-12-24: sign-off for the T-062 to T-065 rules is a ruleset bypass, not workflow code (ADR 0025). No actions are used, so there is nothing to pin.
+- 2026-12-24: built (template and tests). No rules yet. Not run on GitHub; first exercised at T-067.
+- For T-066: gitleaks needs its own job and a ruleset with no bypass (ADR 0025).
