@@ -54,14 +54,14 @@
       "verified_against": {}
     },
     "data-flow": {
-      "fingerprint": "9c8b5e5916dcd45b",
+      "fingerprint": "a4992f11e5a7b929",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-24",
-        "note": "Re-recorded after merging main, which did not change this doc or the deploy files the ops agent flow describes. Not proven on a host."
+        "note": "Re-read the whole doc. Changed only the ops agent flow to say the owner reported it installed; the M0 exit test has not run."
       },
       "path": "docs/architecture/data-flow.md",
-      "reviewed_fingerprint": "9c8b5e5916dcd45b",
+      "reviewed_fingerprint": "a4992f11e5a7b929",
       "verified_against": {
         "path:deploy/system/nftables/**": "f2be831dc052b5e8",
         "path:deploy/system/polkit/**": "415d1a40e3783138",
@@ -158,14 +158,14 @@
       "verified_against": {}
     },
     "security-controls": {
-      "fingerprint": "d87b1beb7fe3cbe2",
+      "fingerprint": "d0b9e69373007cf7",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-24",
-        "note": "Re-read after merging main: the merge adds the hook mode row beside the Ops agent rows; both kept. Nothing is proven on a host."
+        "note": "Re-read the whole register. Updated the Ops agent section with the owner's reported step 17 and 18 results; host claims rest on that report. S11 exit test not run."
       },
       "path": "docs/security/controls.md",
-      "reviewed_fingerprint": "d87b1beb7fe3cbe2",
+      "reviewed_fingerprint": "d0b9e69373007cf7",
       "verified_against": {
         "path:.claude/settings.json": "4b35b8a2de653af1",
         "path:.github/workflows/**": "e333a833e3b06615",

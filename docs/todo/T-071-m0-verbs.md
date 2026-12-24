@@ -1,7 +1,7 @@
 ---
 id: T-071
 title: "Decide and record the nine agent-ops verbs"
-status: in_review
+status: done
 priority: P0
 produces: [docs/adr/README.md]
 blocked_by: [T-029]
@@ -26,10 +26,10 @@ The roadmap says 'nine verbs' but does not name them; the choice is the owner's 
 
 ## Definition of done
 
-- [ ] An accepted ADR lists the nine verbs, each with its exact argument and why it is needed.
-- [ ] Every path in `produces` exists and none is a `stub` or `draft`.
-- [ ] Every doc in `produces` has been re-read and reviewed.
-- [ ] `python3 scripts/docsync.py check` passes.
+- [x] An accepted ADR lists the nine verbs, each with its exact argument and why it is needed.
+- [x] Every path in `produces` exists and none is a `stub` or `draft`.
+- [x] Every doc in `produces` has been re-read and reviewed.
+- [x] `python3 scripts/docsync.py check` passes.
 
 ## Notes
 

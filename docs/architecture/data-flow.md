@@ -89,8 +89,8 @@ there; the unit only makes the mount writable. Known gaps are in ADR 0009.
 The ops agent, an AI, logs in as `ops-agent` over SSH. It sends the owner a message (what,
 why, commands, undo: `docs/ops-agent.md`). To act as root it runs
 `sudo /usr/local/lib/agent-ops/agent-ops <verb>`. `sudo` checks the exact line, then the
-script runs its fixed commands (ADR 0023). Built and tested in the repo; not yet installed
-or proven on a host.
+script runs its fixed commands (ADR 0023). Built and tested in the repo. The owner reported it
+installed (runbook steps 17 and 18, 2026-12-24); the M0 exit test has not run.
 
 | What crosses | Direction | Limit |
 | --- | --- | --- |

@@ -1,7 +1,7 @@
 ---
 id: T-076
 title: "Write the snippet-message format in docs/ops-agent.md"
-status: in_review
+status: done
 priority: P0
 produces: [docs/ops-agent.md, tests/unit/test_runbook_structure.py]
 blocked_by: [T-071]
@@ -23,12 +23,13 @@ A doc in a PR; a structure test can prove each message has what, why, commands a
 
 ## Definition of done
 
-- [ ] `docs/ops-agent.md` defines the format with one example per verb.
-- [ ] A test checks the four headings.
-- [ ] Every path in `produces` exists and none is a `stub` or `draft`.
-- [ ] Every doc in `produces` has been re-read and reviewed.
-- [ ] `python3 scripts/docsync.py check` passes.
+- [x] `docs/ops-agent.md` defines the format with one example per verb.
+- [x] A test checks the four headings.
+- [x] Every path in `produces` exists and none is a `stub` or `draft`.
+- [x] Every doc in `produces` has been re-read and reviewed.
+- [x] `python3 scripts/docsync.py check` passes.
 
 ## Notes
 
 - Roadmap line covered: Snippet-message format (what, why, commands, undo) in `docs/ops-agent.md`.
+- 2026-12-24: merged in PR #27; CI passed.
