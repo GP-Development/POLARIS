@@ -164,22 +164,23 @@ What it does, and what it refuses:
 - In a step marked STOP AND CHECK, it makes you type `second-session-ok` before every
   command block it runs, and at the end of step 3, where you do the work yourself. Before
   step 1 it makes you type `snapshot-ready`. Read the step first.
-- It stops at the first failing command in a block and asks whether to go on. It does not
-  undo anything. Use the step's Undo.
+- A **command** block stops at its first failing command, and the script asks whether to go
+  on. It does not undo anything. Use the step's Undo.
+- A **Verify** block runs to its end, as it would in your own shell, because some of its
+  commands must fail: a refused connection is the proof that a control works. So the script
+  does not judge a check. Read all of the output and compare it (ADR 0017).
 - It refuses to run as root, off a RHEL-compatible 9 host, with SELinux not `Enforcing`
   (it never changes SELinux), outside the copy under `$D/bootstrap/`, or if the files differ
   from the checksum list.
 - `--dry-run` prints every block and runs nothing, on any machine. `--verify` runs only the
-  Verify blocks (the Final check below; step 1's check only passes on a clean host).
+  Verify blocks (the Final check below; step 1's check only passes on a clean host). It
+  judges nothing, and its exit status does not tell you that a check passed.
   `--only N` works on step N only. `--from N` works on step N and every step after it.
 - After step 8's commands it asks you to restart the host (`sudo systemctl reboot`) and
   stops. After the restart, run `--verify --only 8`, compare the output with **Expected
   output** yourself (`--verify` does not ask), and carry on with `--from 9`.
 - `--from N` keeps the same checks, prompts and STOP AND CHECK confirmations. It does not
   run or check any earlier step, so it never counts one as passed.
-- Known gap (T-387): a check stops at the first command that exits non-zero, even when
-  that is the expected result. Run the Verify blocks of steps 4, 7, 10 and 14 by hand, and
-  step 11's too if it ends before the `sudo -l` output.
 
 Run the dry run before you trust the script, and run it for real first on a host you can
 restore from the step 1 snapshot. Whether a real run works on the host is not proven by

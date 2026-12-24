@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -286,6 +287,110 @@ class ScriptGuardsTest(unittest.TestCase):
             "sha256sum -c",
         ):
             self.assertIn(needle, code)
+
+
+def _function(name: str) -> str:
+    """One shell function of the script, as written there (one line or many)."""
+    text = _script_text()
+    match = re.search(rf"^{name}\(\) \{{.*\}}$", text, re.MULTILINE) or re.search(
+        rf"^{name}\(\) \{{\n.*?^\}}$", text, re.MULTILINE | re.DOTALL
+    )
+    assert match, f"{name}() not found"
+    return match.group(0)
+
+
+def _run_runner(
+    runner: str, block: str, mode: str = "interactive", answer: int = 0
+) -> subprocess.CompletedProcess[str]:
+    """Run one of the script's block runners on `block`, then its summary.
+
+    PATH holds only `bash` and `cat`, so every other external command in a block is
+    "not found": it fails, and nothing on this machine can be run or changed. The
+    prompts are stubbed, and /dev/tty becomes /dev/null because a test has no terminal.
+    """
+    functions = "\n".join(
+        _function(name)
+        for name in ("print_block", "run_child", "run_check", runner, "summary")
+        # run_check is only needed by the check runner; a missing one fails there.
+        if name != "run_check" or "\nrun_check()" in _script_text()
+    ).replace("</dev/tty", "</dev/null")
+    program = (
+        "set -euo pipefail\n"
+        "say() { printf '%s\\n' \"$*\"; }\n"
+        'die() { say "died: $1"; exit "${2:-1}"; }\n'
+        "choose_run() { return 0; }\n"
+        f"ask_yes_no() {{ return {answer}; }}\n"
+        f"MODE={mode}\nFAILED=0\nFROM=\nCUR_STEP=1\n"
+        f"{functions}\n"
+        f"{runner} 1 1 <<'TEST_BLOCK'\n{block}\nTEST_BLOCK\n"
+        'say "failed=$FAILED"\nsummary\n'
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        for tool in ("bash", "cat"):
+            real = shutil.which(tool)
+            assert real, f"{tool} not found"
+            (Path(tmp) / tool).symlink_to(real)
+        return subprocess.run(
+            [str(Path(tmp) / "bash"), "-c", program],
+            cwd=tmp,
+            env={"PATH": tmp, "HOME": tmp, "D": tmp, "LC_ALL": "C"},
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+
+
+def _ran(done: subprocess.CompletedProcess[str], marker: str) -> bool:
+    """True if `marker` was printed as output, not just shown as part of the block."""
+    return marker in done.stdout.splitlines()
+
+
+class CheckRunnerTest(unittest.TestCase):
+    """Verify blocks run to their end; command blocks stop at the first failure (T-387)."""
+
+    EXPECTED_FAILURE = "false 2>&1 | cat\necho after-the-failure"
+
+    def test_a_check_carries_on_past_an_expected_failure(self) -> None:
+        for mode in ("interactive", "verify"):
+            with self.subTest(mode=mode):
+                done = _run_runner("run_verify", self.EXPECTED_FAILURE, mode)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertTrue(_ran(done, "after-the-failure"), done.stdout)
+
+    def test_every_real_verify_block_reaches_its_end(self) -> None:
+        blocks = [b for b in _blocks() if b.kind == "run_verify"]
+        self.assertTrue(blocks)
+        for block in blocks:
+            with self.subTest(step=block.step, index=block.index):
+                done = _run_runner("run_verify", f"{block.text}\necho reached-the-end")
+                self.assertTrue(_ran(done, "reached-the-end"), done.stdout)
+
+    def test_a_command_block_still_stops_at_its_first_failure(self) -> None:
+        for block in (self.EXPECTED_FAILURE, "false\necho after-the-failure"):
+            with self.subTest(block=block):
+                done = _run_runner("run_host", block)
+                self.assertFalse(_ran(done, "after-the-failure"), done.stdout)
+                self.assertTrue(_ran(done, "failed=1"), done.stdout)
+                self.assertEqual(done.returncode, 1)
+
+    def test_the_exit_status_of_a_check_is_not_a_verdict(self) -> None:
+        for mode in ("interactive", "verify"):
+            with self.subTest(mode=mode):
+                done = _run_runner("run_verify", "false", mode)
+                self.assertTrue(_ran(done, "failed=0"), done.stdout)
+                self.assertNotIn("exited with status", done.stdout)
+
+    def test_a_verify_run_claims_no_pass(self) -> None:
+        done = _run_runner("run_verify", "false", "verify")
+        self.assertIn("Nothing was judged", done.stdout)
+        self.assertNotIn("Finished. Do the Final check", done.stdout)
+
+    def test_answering_no_to_a_check_still_stops_the_run(self) -> None:
+        done = _run_runner("run_verify", "true", answer=1)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("died: output differs", done.stdout)
+        self.assertNotIn("failed=", done.stdout)
 
 
 class ScriptBehaviourTest(unittest.TestCase):

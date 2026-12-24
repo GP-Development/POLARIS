@@ -33,3 +33,4 @@ One file per decision. An accepted record is never edited: to reverse it, write 
 | [0014](0014-windows-client-and-line-endings.md) | LF line endings everywhere, and PowerShell forms of the client commands | accepted | 2026-12-23 |
 | [0015](0015-squid-selinux-nnp-transition.md) | Allow Squid to enter its SELinux domain under NoNewPrivileges | proposed | 2026-12-24 |
 | [0016](0016-squid-package-user-overrides.md) | Replace the Squid package's folder and log rotation rules | proposed | 2026-12-24 |
+| [0017](0017-setup-script-checks-run-to-end.md) | Run Verify blocks to their end in the host setup script | proposed | 2026-12-24 |
