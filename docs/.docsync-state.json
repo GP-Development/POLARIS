@@ -116,14 +116,14 @@
       "verified_against": {}
     },
     "runbook": {
-      "fingerprint": "249819c315fb6016",
+      "fingerprint": "fcaab5fe93cbb118",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-24",
-        "note": "Checked deploy/system/**: adds claude-code/claude-code.repo and step 15 in bootstrap/setup-host.sh. Re-read Before you start (copy and checksum cover the new folder), step 4 (dnf upgrade skips the disabled repo), the script section, step 15, Final check and Not in this step; updated the intro. Other deploy files unchanged. Step 15 not run on a host."
+        "note": "Re-read step 15; changed only the sentence on whether Expected output was seen on a host, per the owner's report of 2026-12-24. Commands, Verify and deploy/system/** are unchanged."
       },
       "path": "docs/runbook.md",
-      "reviewed_fingerprint": "249819c315fb6016",
+      "reviewed_fingerprint": "fcaab5fe93cbb118",
       "verified_against": {
         "path:deploy/system/**": "aadb175fa6951570"
       }
@@ -140,7 +140,7 @@
       "verified_against": {}
     },
     "security-controls": {
-      "fingerprint": "630c97b1e7ed491b",
+      "fingerprint": "f3773c696d94c345",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-19",

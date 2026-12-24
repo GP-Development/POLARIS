@@ -1560,8 +1560,8 @@ agent can change it: exit 1
 
 Reading it: write down the version, it is your pinned one. `1` means the
 repository is on the disabled list, so routine updates leave it alone. The last line must
-not be `0`. The mode and path are what a standard package install gives; they have not
-been seen on a host by the author. If yours differ, stop and read them.
+not be `0`. The owner reported that this output matched on a host on 2026-12-24. If yours
+differs, stop and read it.
 
 **Updating Claude Code**
 
