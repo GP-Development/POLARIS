@@ -1321,8 +1321,24 @@ The rule never says "no" itself, so it cannot override a rule you add on purpose
 This protects the host from a buggy or compromised orchestrator (invariants S1 and S11, the
 "who may start units" half; the `sudoers` half is a later step). Without it, `polaris` would
 need `sudo` or a broad rule to run a job, and could then start, stop or reload any unit on
-the machine. The file is owned by root with mode 0644, so `polaris` can read it but never
-change it.
+the machine. The file is owned by root with mode 0644, so only root can change it. The rules
+folder belongs to `polkitd` with mode 0700 on CentOS Stream 9, so `polaris` cannot even read
+the file.
+
+**This step also installs polkit.** A Minimal Install does not have it, so there is no rules
+folder to put the file in. The package is `polkit` (licence LGPLv2+, updated by the
+distribution). Know what it adds before you run it (ADR 0019):
+
+- A daemon, `polkitd`, which runs as its own account `polkitd`.
+- Two programs that run with root's rights whoever starts them (setuid): `pkexec` and
+  `polkit-agent-helper-1`. A bug in one of them can give a local user root, as happened to
+  `pkexec` in 2021 (CVE-2021-4034, fixed in current packages). Keep the host updated
+  (step 4). Agent job units cannot gain rights this way (`NoNewPrivileges=yes`, step 13).
+- The default policies that other packages ship start to apply. For example, a user logged
+  in at the console may be allowed some actions without a password.
+
+The command turns off "weak dependencies", which are optional extras. That leaves out
+`polkit-pkla-compat`, a reader for an old rule format that POLARIS does not use.
 
 Four things to know before you run it:
 
@@ -1348,17 +1364,23 @@ If you copied `deploy/system` to the host before this step existed, run the copy
 **Commands (run as admin)**
 
 ```bash
+sudo dnf -y --setopt=install_weak_deps=False install polkit
+sudo systemctl start polkit
 sudo stat -c '%a %U:%G %n' /etc/polkit-1/rules.d
 sudo install -o root -g root -m 0644 "$D/polkit/50-polaris-jobs.rules" /etc/polkit-1/rules.d/50-polaris-jobs.rules
 sudo restorecon -nv /etc/polkit-1/rules.d/50-polaris-jobs.rules
 ```
 
-The first command only shows the owner and mode of the rules folder. Leave that folder as it
-is; its owner and mode differ between polkit builds, and `polkitd` has to be able to read
-it. The third command is a dry run (`-n`) of the SELinux label check. If it prints a line
+The first command installs polkit, and does nothing if it is already there. The second starts
+it, and does nothing if it already runs. polkit cannot be "enabled": the system also starts it
+on demand. If it does not start, stop, and read `sudo journalctl -u polkit -b`.
+
+The third command only shows the owner and mode of the rules folder. Leave that folder as it
+is; its owner and mode can differ between polkit builds, and `polkitd` has to be able to read
+it. The last command is a dry run (`-n`) of the SELinux label check. If it prints a line
 that starts with `Would relabel`, run `sudo restorecon -v /etc/polkit-1/rules.d/50-polaris-jobs.rules`
 once, then run the dry run again. It must then print nothing. polkit reloads its rules by
-itself when the folder changes (from memory); the journal line in Verify shows it.
+itself when the folder changes; the journal in Verify shows it.
 
 **Verify**
 
@@ -1371,10 +1393,10 @@ shows `127`, `pkcheck` itself failed: run one without `>/dev/null 2>&1` and read
 ```bash
 pkaction --version
 systemctl --version | head -n 1
+systemctl is-active polkit
 sudo stat -c '%a %U:%G %n' /etc/polkit-1/rules.d/50-polaris-jobs.rules
 sudo ls -Z /etc/polkit-1/rules.d/50-polaris-jobs.rules
 sudo restorecon -nv /etc/polkit-1/rules.d/50-polaris-jobs.rules
-sudo journalctl -u polkit -b --no-pager | grep -iE 'rules|error'
 sudo sh -c '
 setpriv --reuid=polaris --regid=polaris --init-groups sleep 60 &
 S=$!
@@ -1392,6 +1414,7 @@ chk "${P}.service" start
 chk sshd.service start
 kill $S
 '
+sudo journalctl -u polkit -b --no-pager | grep -iE 'rules|error'
 ```
 
 Check B (T-057) makes a throw-away job folder, then does three real requests as `polaris`.
@@ -1413,10 +1436,10 @@ sudo -u polaris systemctl --no-ask-password stop systemd-tmpfiles-clean.service;
 ```text
 <pkaction version, from memory 0.117 on RHEL 9; record yours>
 <systemd version, from memory 252 on RHEL 9; record yours>
+active
 644 root:root /etc/polkit-1/rules.d/50-polaris-jobs.rules
 system_u:object_r:etc_t:s0 /etc/polkit-1/rules.d/50-polaris-jobs.rules
 (no output from restorecon)
-<journal lines that mention the rules folder, and no line with "Error">
 subject: polaris
 0  start  test.service
 0  stop  test.service
@@ -1426,7 +1449,14 @@ subject: polaris
 1  start  Test.service
 1  start  .service
 1  start  sshd.service
+<journal lines from polkitd about rules, and no line with "Error">
 ```
+
+The journal is read last on purpose: `polkitd` writes these lines only once it runs. Look for
+`Finished loading, compiling and executing <N> rules` or `Reloading rules`. These words come
+from the polkit 0.117 source and have not been seen on a host by the author. If nothing is
+printed, that alone is not a failure: the two `0` lines above already show the rule is loaded,
+because nothing else says yes to `polaris`. A line with `Error` means stop and read it.
 
 Check B, expected:
 
@@ -1457,7 +1487,8 @@ sudo rm /etc/polkit-1/rules.d/50-polaris-jobs.rules
 sudo rmdir /srv/polaris/jobs/test
 ```
 
-After the rule is removed, `polaris` can no longer start or stop any unit. The `rmdir` only
+After the rule is removed, `polaris` can no longer start or stop any unit. Leave polkit
+installed: other software on the host may now use it. The `rmdir` only
 removes an empty folder and only matters if you ran check B.
 
 ### Final check
