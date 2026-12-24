@@ -112,16 +112,16 @@
       "verified_against": {}
     },
     "runbook": {
-      "fingerprint": "5c239309af92581a",
+      "fingerprint": "df3b4b39f02fe414",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-24",
-        "note": "Checked deploy/system/** change (setup-host.sh: empty step numbers refused, reboot line, --from note): re-read the script section against parse_args, stop_for_restart, run_verify and summary; command and Verify blocks unchanged. Not run on a host."
+        "note": "Checked deploy/system/** change (setup-host.sh step 8 Verify logrotate line): re-read the step 8 Verify, Expected output and Reading it; script matches by test. The owner's host output is the test fixture."
       },
       "path": "docs/runbook.md",
-      "reviewed_fingerprint": "5c239309af92581a",
+      "reviewed_fingerprint": "df3b4b39f02fe414",
       "verified_against": {
-        "path:deploy/system/**": "f4a040b092c72f22"
+        "path:deploy/system/**": "456357cd1cd66411"
       }
     },
     "security": {

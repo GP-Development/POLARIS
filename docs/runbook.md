@@ -707,7 +707,7 @@ curl -sS -o /dev/null -w 'plain-http %{http_code}\n' -x http://127.0.0.1:3128 ht
 sudo tail -n 5 /var/log/squid/access.log | grep -c TCP_DENIED
 sudo systemctl kill --kill-who=main -s USR1 squid.service
 sleep 1; systemctl is-active squid
-sudo logrotate -d /etc/logrotate.d/squid 2>&1 | grep -c '^error:' || true
+{ sudo logrotate -d /etc/logrotate.d/squid 2>&1 || true; } | grep -E '^(error:|considering log )' | grep -v '^error: error opening state file .*: No such file or directory$'
 sudo ausearch -m avc -ts boot 2>&1
 ```
 
@@ -731,7 +731,8 @@ denied 403
 plain-http 403
 4
 active
-0
+considering log /var/log/squid/access.log
+considering log /var/log/squid/cache.log
 <no matches>
 ```
 
@@ -741,7 +742,9 @@ can rename files); Squid runs as `polaris-proxy`, in the `squid_t` SELinux domai
 the module installed; it listens on loopback only; the allowed name works; a different
 host, a wrong port and a raw IP are refused with 403; plain HTTP is refused; the last
 requests hold four denials; Squid stays up when told to reopen its logs; a dry run of
-logrotate reports no error; and SELinux logged no denial. If `rebooted-since-install` is
+logrotate looks at both logs and reports no error (any `error:` line is shown; the one
+about a state file that does not exist yet is left out, because logrotate writes that file
+on its first run); and SELinux logged no denial. If `rebooted-since-install` is
 missing, restart the host and run Verify again.
 
 The dry run and the signal do not show that the weekly timer may do the same under

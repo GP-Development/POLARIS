@@ -412,7 +412,7 @@ curl -sS -o /dev/null -w 'plain-http %{http_code}\n' -x http://127.0.0.1:3128 ht
 sudo tail -n 5 /var/log/squid/access.log | grep -c TCP_DENIED
 sudo systemctl kill --kill-who=main -s USR1 squid.service
 sleep 1; systemctl is-active squid
-sudo logrotate -d /etc/logrotate.d/squid 2>&1 | grep -c '^error:' || true
+{ sudo logrotate -d /etc/logrotate.d/squid 2>&1 || true; } | grep -E '^(error:|considering log )' | grep -v '^error: error opening state file .*: No such file or directory$'
 sudo ausearch -m avc -ts boot 2>&1
 RB_VERIFY_8_1
 }

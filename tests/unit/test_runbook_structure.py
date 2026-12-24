@@ -10,7 +10,9 @@ Fictional fixtures only (S12). Standard-library unittest; pytest collects it too
 
 from __future__ import annotations
 
+import os
 import re
+import subprocess
 import unittest
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -347,6 +349,54 @@ class RunbookContentTest(unittest.TestCase):
             "polaris-proxy:polaris-proxy /var/log/squid/access.log",
         ):
             self.assertIn(line + "\n", parts["Expected output"])
+
+    def _run_rotation_check(self, fake_output: str) -> str:
+        """Run step 8's real logrotate line under the script's flags, with a fake sudo.
+
+        The fake stands for logrotate: it prints `fake_output` and exits 1.
+        """
+        verify = _fenced(self._squid_step().parts["Verify"], "bash")[0]
+        (line,) = [ln for ln in verify.splitlines() if "logrotate -d" in ln]
+        program = f"sudo() {{ printf '%s' \"$FAKE\"; return 1; }}\n{line}\n"
+        done = subprocess.run(
+            ["bash", "-euo", "pipefail", "-c", program],
+            env={"PATH": os.environ["PATH"], "FAKE": fake_output},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout
+
+    # What logrotate printed on a host where it had never run yet.
+    NEVER_RUN = (
+        "reading config file /etc/logrotate.d/squid\n"
+        "error: error opening state file /var/lib/logrotate/logrotate.status: "
+        "No such file or directory\n"
+        "considering log /var/log/squid/access.log\n"
+        "  log does not need rotating (log has already been rotated)\n"
+        "considering log /var/log/squid/cache.log\n"
+    )
+    CONSIDERED = (
+        "considering log /var/log/squid/access.log\n"
+        "considering log /var/log/squid/cache.log\n"
+    )
+
+    def test_rotation_check_accepts_a_host_where_logrotate_never_ran(self) -> None:
+        self.assertEqual(self._run_rotation_check(self.NEVER_RUN), self.CONSIDERED)
+        expected = self._squid_step().parts["Expected output"]
+        self.assertIn("active\n" + self.CONSIDERED, expected)
+
+    def test_rotation_check_shows_every_other_error(self) -> None:
+        for error in (
+            'error: skipping "/var/log/squid/access.log" because parent directory '
+            "has insecure permissions",
+            "error: error opening state file /var/lib/logrotate/logrotate.status: "
+            "Permission denied",
+        ):
+            with self.subTest(error=error):
+                out = self._run_rotation_check(self.NEVER_RUN + error + "\n")
+                self.assertIn(error, out)
 
     def test_folder_modes_match_the_decisions(self) -> None:
         """S1: the secrets folder is 0700 polaris and the agent cannot enter /etc/polaris."""
