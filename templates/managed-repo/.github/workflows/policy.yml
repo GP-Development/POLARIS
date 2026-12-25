@@ -7,7 +7,8 @@ name: policy
 # with Repository admin as a bypass actor "for pull requests only". Keep tests and secret
 # scans in another ruleset with no bypass.
 #
-# NO RULES YET: this is the frame they plug into. Until they exist it always passes.
+# One rule so far: a pull request that changes a protected path fails (ADR 0026). It blocks
+# nothing until that ruleset exists.
 #
 # A pull request runs its own copy of this file, so it can make this check pass. Read every
 # pull request that touches .github/ yourself, whatever the check says.
@@ -66,4 +67,79 @@ jobs:
           git diff --no-renames --no-ext-diff --no-textconv --ignore-submodules=none \
             --name-only -z "${commits[1]}" "${SHA}" -- >"${RUNNER_TEMP}/changed.z"
           echo "policy: $(tr -cd '\0' <"${RUNNER_TEMP}/changed.z" | wc -c) changed file(s)"
-          echo "policy: No rules are built yet, so nothing is enforced."
+      - name: Apply the rules
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          # Files that judge or steer the agent. CODEOWNERS syntax, and the same list as that
+          # template: a test keeps them equal.
+          protected=(
+            '/.github/'
+            '/tests/acceptance/'
+            '/benchmarks/'
+            'CLAUDE.md'
+            '/docs/polaris/'
+            '.claude/'
+            '/.mcp.json'
+            '/.gitleaks.toml'
+            '/.gitleaksignore'
+          )
+
+          # One function per rule; a rule fails by returning non-zero. Matching is stricter
+          # than CODEOWNERS (ADR 0026): letter case is ignored, and an entry that IS a
+          # protected folder or one of its parents counts (a symlink or submodule put in
+          # its place). Only our own patterns and counts are printed, never a file name.
+          rule_protected_paths() {
+            local pattern name path lower hits failed=0
+            for pattern in "${protected[@]}"; do
+              name="${pattern#/}"
+              name="${name%/}"
+              name="${name,,}"
+              hits=0
+              while IFS= read -r -d '' path; do
+                lower="${path,,}"
+                # The right-hand sides are quoted, so they are text and not wildcards.
+                # A pattern without a leading slash also matches at any depth.
+                if [[ ${lower} == "${name}" || ${lower} == "${name}"/* ||
+                  ${name} == "${lower}"/* ]] ||
+                  [[ ${pattern} != /* &&
+                    (${lower} == */"${name}" || ${lower} == */"${name}"/*) ]]; then
+                  hits=$((hits + 1))
+                fi
+              done <"${RUNNER_TEMP}/changed.z"
+              if [ "${hits}" -gt 0 ]; then
+                failed=1
+                echo "policy: protected path changed: ${pattern} (${hits} path(s))"
+                if [ "${pattern}" = '/.github/' ]; then
+                  echo "policy: this run used the pull request's own copy of the workflow," \
+                    "so do not trust its result"
+                fi
+              fi
+            done
+            if [ "${failed}" -ne 0 ]; then
+              echo "policy: read these in the pull request's Files changed tab before you bypass"
+            fi
+            return "${failed}"
+          }
+
+          # Every rule runs, because one bypass waves through the whole job. Each has its own
+          # subshell, so a crash counts as a failure and the next rule still runs. Keep the
+          # subshell out of `if` and `||`: bash would switch off `set -e` inside it.
+          rules=(rule_protected_paths)
+          failed=0
+          for rule in "${rules[@]}"; do
+            set +e
+            (
+              set -euo pipefail
+              "${rule}"
+            )
+            status=$?
+            set -e
+            if [ "${status}" -eq 0 ]; then
+              echo "policy: ${rule} passed"
+            else
+              echo "policy: ${rule} FAILED"
+              failed=1
+            fi
+          done
+          exit "${failed}"

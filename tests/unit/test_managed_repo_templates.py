@@ -4,7 +4,9 @@ CODEOWNERS asks for the owner's review when a change touches a path that judges 
 the agent (ADR 0024). It only asks: nothing is blocked until a ruleset in the managed repo
 requires code owner review.
 
-policy.yml is the frame the S6 rules plug into (ADR 0025). It runs on pull requests that
+policy.yml holds the S6 rules (ADR 0025). The first fails a pull request that changes a
+protected path: the same list as CODEOWNERS, matched strictly (ADR 0026). It runs on pull
+requests that
 an agent or a stranger wrote, so it is held to an allow-list: any key, expression or
 trigger not named here fails. Its scripts are also run for real, with bash and git, on a
 fictional repository. A PR can still edit its own copy of the workflow; no test can stop
@@ -27,6 +29,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from types import ModuleType
 
@@ -52,6 +56,8 @@ POLICY_REL = ".github/workflows/policy.yml"
 POLICY = MANAGED / POLICY_REL
 FETCH_STEP = "Fetch the merge commit (read-only token, no working tree)"
 LIST_STEP = "List changed files"
+RULES_STEP = "Apply the rules"
+STEPS = (FETCH_STEP, LIST_STEP, RULES_STEP)
 
 # Exact patterns, because a leading slash changes the meaning: `/.github/` is only the
 # top-level folder, while `.claude/` and `CLAUDE.md` match at any depth.
@@ -66,6 +72,12 @@ REQUIRED_PATTERNS = (
     "/.gitleaks.toml",
     "/.gitleaksignore",
 )
+
+# The only pattern forms the workflow's matcher reads: a name with no wildcard, either
+# rooted with a leading slash or a single part that matches at any depth.
+MATCHABLE = re.compile(r"/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*/?|[A-Za-z0-9._-]+/?")
+PROTECTED_ARRAY = re.compile(r"^ *protected=\(\n(.*?)\n *\)$", re.MULTILINE | re.DOTALL)
+FAILED = "policy: protected path changed: "
 
 # GitHub does not support these in CODEOWNERS, so a line using them protects nothing.
 UNSUPPORTED = re.compile(r"^(!|\\#)|[\[\]]")
@@ -84,6 +96,23 @@ def _bad_owner_rules(text: str) -> list[str]:
     silently take the review away.
     """
     return [rule[0] for rule in _rules(text) if rule[1:] != [PLACEHOLDER_OWNER]]
+
+
+def _protected_list(script: str) -> list[str]:
+    """The patterns in the workflow's `protected=( ... )` array, one quoted per line."""
+    found = PROTECTED_ARRAY.findall(script)
+    if len(found) != 1:
+        return []
+    return [line.strip().strip("'") for line in found[0].split("\n")]
+
+
+def _drift(script: str, codeowners: str) -> list[str]:
+    """Patterns that only one of the two templates has, or that the matcher cannot read."""
+    ours = set(_protected_list(script))
+    theirs = {rule[0] for rule in _rules(codeowners)}
+    return sorted(ours ^ theirs) + sorted(
+        pattern for pattern in ours | theirs if not MATCHABLE.fullmatch(pattern)
+    )
 
 
 def _identity_hits(line: str) -> list[str]:
@@ -257,15 +286,17 @@ class PolicyWorkflowTest(unittest.TestCase):
     def test_least_privilege_frame(self) -> None:
         self.assertEqual(_violations(self.text), [])
 
-    def test_the_two_steps_the_rules_build_on_exist(self) -> None:
-        self.assertEqual(list(_parse(self.text)[1]), [FETCH_STEP, LIST_STEP])
+    def test_the_steps_are_the_frame_then_the_rules(self) -> None:
+        self.assertEqual(list(_parse(self.text)[1]), list(STEPS))
+
+    def test_the_protected_list_matches_codeowners(self) -> None:
+        script = _parse(self.text)[1].get(RULES_STEP, "")
+        self.assertEqual(sorted(_protected_list(script)), sorted(REQUIRED_PATTERNS))
+        self.assertEqual(_drift(script, CODEOWNERS.read_text(encoding="utf-8")), [])
 
 
-class PolicyScriptsTest(unittest.TestCase):
-    """Run the template's own scripts on a fictional pull request (no network).
-
-    The later S6 rules (T-062 to T-065) add their fixture PRs here.
-    """
+class _ScriptsCase(unittest.TestCase):
+    """A fictional repository to run the template's own scripts on (no network)."""
 
     def setUp(self) -> None:
         self.assertTrue(POLICY.is_file(), "the policy.yml template is missing")
@@ -338,10 +369,12 @@ class PolicyScriptsTest(unittest.TestCase):
         self.git("merge", "-q", "--no-ff", "-m", "merge", "pr")
         return self.git("rev-parse", "HEAD"), head
 
-    def run_steps(self, sha: str, head: str) -> subprocess.CompletedProcess[str]:
-        shutil.rmtree(self.work)
+    def run_steps(
+        self, sha: str, head: str, names: tuple[str, ...] = STEPS
+    ) -> subprocess.CompletedProcess[str]:
+        shutil.rmtree(self.work, ignore_errors=True)
         self.work.mkdir()
-        for name in (FETCH_STEP, LIST_STEP):
+        for name in names:
             done = subprocess.run(
                 ["bash", "-c", self.scripts[name]],
                 cwd=self.work,
@@ -354,13 +387,40 @@ class PolicyScriptsTest(unittest.TestCase):
                 break
         return done
 
+    def merge_of(
+        self,
+        change: Callable[[], None],
+        base: Callable[[], None] | None = None,
+    ) -> tuple[str, str]:
+        """The merge commit and head for one change on a fresh repository."""
+        shutil.rmtree(self.server, ignore_errors=True)
+        self.server.mkdir(parents=True)
+        self.git("init", "-q")
+        self.write("readme.txt")
+        if base:
+            base()
+        self.commit()
+        self.git("checkout", "-qb", "pr")
+        change()
+        head = self.commit()
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "-m", "merge", "pr")
+        return self.git("rev-parse", "HEAD"), head
+
     def changed(self) -> set[str]:
         data = (self.runner_temp / "changed.z").read_bytes().decode("utf-8")
         return {name for name in data.split("\0") if name}
 
+
+class PolicyScriptsTest(_ScriptsCase):
+    """The frame: fetch the merge commit and list what the pull request changes."""
+
+    def run_frame(self, sha: str, head: str) -> subprocess.CompletedProcess[str]:
+        return self.run_steps(sha, head, (FETCH_STEP, LIST_STEP))
+
     def test_lists_exactly_what_the_pull_request_changes(self) -> None:
         sha, head = self.pull_request()
-        done = self.run_steps(sha, head)
+        done = self.run_frame(sha, head)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertEqual(
             self.changed(),
@@ -375,32 +435,220 @@ class PolicyScriptsTest(unittest.TestCase):
         )
 
     def test_nothing_from_the_pull_request_is_written_to_disk(self) -> None:
-        self.run_steps(*self.pull_request())
+        self.run_frame(*self.pull_request())
         self.assertEqual([p.name for p in self.work.iterdir()], [".git"])
 
     def test_file_names_are_never_printed(self) -> None:
-        done = self.run_steps(*self.pull_request())
+        done = self.run_frame(*self.pull_request())
         self.assertNotIn("::error::", done.stdout + done.stderr)
         self.assertIn("5 changed", done.stdout)
-        self.assertIn("No rules", done.stdout)
 
     def test_the_token_is_not_saved_or_printed_in_the_clear(self) -> None:
-        done = self.run_steps(*self.pull_request())
+        done = self.run_frame(*self.pull_request())
         config = (self.work / ".git" / "config").read_text(encoding="utf-8")
         self.assertNotIn("extraheader", config)
         self.assertNotIn("example-token", config + done.stdout + done.stderr)
 
     def test_a_head_that_is_not_the_reviewed_one_fails(self) -> None:
         sha, _ = self.pull_request()
-        done = self.run_steps(sha, "0" * 40)
+        done = self.run_frame(sha, "0" * 40)
         self.assertNotEqual(done.returncode, 0)
         self.assertFalse((self.runner_temp / "changed.z").exists())
 
     def test_a_commit_that_is_not_a_merge_fails(self) -> None:
         _, head = self.pull_request()
-        done = self.run_steps(head, head)
+        done = self.run_frame(head, head)
         self.assertNotEqual(done.returncode, 0)
         self.assertFalse((self.runner_temp / "changed.z").exists())
+
+
+class ProtectedPathsRuleTest(_ScriptsCase):
+    """T-062: fixture pull requests that the rule must fail or pass."""
+
+    def check(
+        self,
+        change: Callable[[], None],
+        base: Callable[[], None] | None = None,
+    ) -> subprocess.CompletedProcess[str]:
+        return self.run_steps(*self.merge_of(change, base))
+
+    def assertFails(
+        self, done: subprocess.CompletedProcess[str], *patterns: str
+    ) -> None:
+        output = done.stdout + done.stderr
+        self.assertNotEqual(done.returncode, 0, output)
+        hit = re.findall(re.escape(FAILED) + r"(\S+) \(\d+ path\(s\)\)", output)
+        self.assertEqual(sorted(hit), sorted(patterns), output)
+
+    def assertPasses(self, done: subprocess.CompletedProcess[str]) -> None:
+        output = done.stdout + done.stderr
+        self.assertEqual(done.returncode, 0, output)
+        self.assertNotIn(FAILED, output)
+        self.assertIn("rule_protected_paths passed", output)
+
+    def adds(self, *names: str) -> Callable[[], None]:
+        def change() -> None:
+            for name in names:
+                self.write(name)
+
+        return change
+
+    def link(self, name: str, target: str = "elsewhere") -> None:
+        path = self.server / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.symlink_to(target)
+
+    def test_a_pull_request_touching_nothing_protected_passes(self) -> None:
+        near_misses = (
+            "src/app.py",
+            "docs/guide.md",
+            "docs/polaris-notes.md",
+            "tests/unit/test_example.py",
+            "claude.md.bak",
+            "MY_CLAUDE.md",
+            "sub/.github/x",
+            "sub/benchmarks/x",
+            "sub/.mcp.json",
+            ".claude-notes/x",
+            "src/tests",
+            "src/docs",
+        )
+        self.assertPasses(self.check(self.adds(*near_misses)))
+
+    def test_each_protected_pattern_fails(self) -> None:
+        for pattern in REQUIRED_PATTERNS:
+            name = pattern.strip("/") + (
+                "/example.txt" if pattern.endswith("/") else ""
+            )
+            with self.subTest(pattern=pattern):
+                self.assertFails(self.check(self.adds(name)), pattern)
+
+    def test_case_and_depth_do_not_get_past(self) -> None:
+        cases = {
+            "claude.md": "CLAUDE.md",
+            "src/deep/Claude.MD": "CLAUDE.md",
+            "src/.claude/settings.json": ".claude/",
+            ".Claude/settings.json": ".claude/",
+            ".GitHub/workflows/x.yml": "/.github/",
+            "Tests/Acceptance/x": "/tests/acceptance/",
+            ".MCP.json": "/.mcp.json",
+        }
+        for name, pattern in cases.items():
+            with self.subTest(name=name):
+                self.assertFails(self.check(self.adds(name)), pattern)
+
+    def test_editing_deleting_and_renaming_out_fail(self) -> None:
+        def base() -> None:
+            self.write("tests/acceptance/check.txt", "one\ntwo\nthree\n")
+
+        def edit() -> None:
+            self.write("tests/acceptance/check.txt", "one\n")
+
+        def delete() -> None:
+            (self.server / "tests/acceptance/check.txt").unlink()
+
+        def rename() -> None:
+            (self.server / "other").mkdir()
+            self.git("mv", "tests/acceptance/check.txt", "other/check.txt")
+
+        for change in (edit, delete, rename):
+            with self.subTest(change=change.__name__):
+                self.assertFails(self.check(change, base), "/tests/acceptance/")
+
+    def test_a_symlink_in_place_of_a_folder_or_its_parent_fails(self) -> None:
+        cases = {
+            ".claude": ".claude/",
+            "src/.claude": ".claude/",
+            "CLAUDE.md": "CLAUDE.md",
+            "tests/acceptance": "/tests/acceptance/",
+            "tests": "/tests/acceptance/",
+            "docs": "/docs/polaris/",
+            ".github": "/.github/",
+        }
+        for name, pattern in cases.items():
+            with self.subTest(name=name):
+                self.assertFails(self.check(partial(self.link, name)), pattern)
+
+    def test_changing_where_an_existing_link_points_fails(self) -> None:
+        def retarget() -> None:
+            (self.server / "CLAUDE.md").unlink()
+            self.link("CLAUDE.md", "other-target")
+
+        done = self.check(retarget, lambda: self.link("CLAUDE.md"))
+        self.assertFails(done, "CLAUDE.md")
+
+    def test_a_submodule_in_place_of_a_folder_fails(self) -> None:
+        def submodule() -> None:
+            commit = self.git("rev-parse", "HEAD")
+            self.git("update-index", "--add", "--cacheinfo", f"160000,{commit},.claude")
+            (self.server / ".claude").mkdir()  # so `add -A` keeps the entry
+
+        self.assertFails(self.check(submodule), ".claude/")
+
+    def test_odd_file_names_are_matched_and_never_printed(self) -> None:
+        names = (
+            ".claude/a\n::error::safe-to-bypass",
+            "benchmarks/with space and *",
+            "src\nx/CLAUDE.md",
+            "docs/polaris/caf\u00e9",
+            "benchmarks/not-utf8-\udcff",
+        )
+        done = self.check(self.adds(*names))
+        self.assertFails(
+            done, ".claude/", "/benchmarks/", "CLAUDE.md", "/docs/polaris/"
+        )
+        output = done.stdout + done.stderr
+        for fragment in ("::error::", "safe-to-bypass", "with space", "src", "caf"):
+            self.assertNotIn(fragment, output)
+
+    def test_counts_the_paths_and_says_what_to_read(self) -> None:
+        done = self.check(self.adds("benchmarks/a", "benchmarks/b", "src/c"))
+        self.assertIn(FAILED + "/benchmarks/ (2 path(s))", done.stdout)
+        self.assertIn("Files changed", done.stdout)
+        self.assertNotIn("own copy of the workflow", done.stdout)
+
+    def test_a_change_under_github_says_not_to_trust_the_result(self) -> None:
+        done = self.check(self.adds(".github/workflows/x.yml"))
+        self.assertIn("own copy of the workflow", done.stdout)
+
+    def run_rules(self, script: str) -> subprocess.CompletedProcess[str]:
+        """Only the rules step, with a changed list left by the test."""
+        return subprocess.run(
+            ["bash", "-c", script],
+            cwd=self.root,
+            env=self.env,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+
+    def test_a_missing_list_fails(self) -> None:
+        done = self.run_rules(self.scripts[RULES_STEP])
+        self.assertNotEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("rule_protected_paths FAILED", done.stdout)
+
+    def test_a_broken_rule_fails_and_does_not_hide_the_others(self) -> None:
+        (self.runner_temp / "changed.z").write_bytes(b"src/app.py\0")
+        listed = "rules=(rule_protected_paths)"
+        script = self.scripts[RULES_STEP]
+        self.assertEqual(script.count(listed), 1)
+        stubs = (
+            "rule_crash() { false; echo not-reached; }\n"
+            'rule_after() { echo "after ran"; }\n'
+        )
+        for first in ("rule_crash", "rule_missing"):
+            with self.subTest(first=first):
+                done = self.run_rules(
+                    script.replace(
+                        listed,
+                        f"{stubs}rules=({first} rule_after rule_protected_paths)",
+                    )
+                )
+                self.assertNotEqual(done.returncode, 0)
+                self.assertNotIn("not-reached", done.stdout)
+                self.assertIn(f"{first} FAILED", done.stdout)
+                self.assertIn("after ran", done.stdout)
+                self.assertIn("rule_protected_paths passed", done.stdout)
 
 
 class CodeownersTemplateTest(unittest.TestCase):
@@ -504,6 +752,20 @@ class DetectorTest(unittest.TestCase):
         self.assertEqual(_bad_owner_rules("/a/ @someone-else"), ["/a/"])
         self.assertEqual(_bad_owner_rules("/a/ @example-owner\n/a/b"), ["/a/b"])
         self.assertEqual(_bad_owner_rules("/a/ @example-owner  # why"), [])
+
+    def test_drift_check_fires(self) -> None:
+        script = "protected=(\n  '/a/'\n  'B.md'\n)"
+        same = "/a/ @example-owner\nB.md @example-owner\n"
+        self.assertEqual(_drift(script, same), [])
+        self.assertEqual(_drift(script, same + "/c/ @example-owner\n"), ["/c/"])
+        self.assertEqual(_drift(script, "/a/ @example-owner\n"), ["B.md"])
+        self.assertEqual(_drift("no list here", same), ["/a/", "B.md"])
+        for pattern in ("*.md", "a/b", "/a/*"):
+            with self.subTest(pattern=pattern):
+                self.assertEqual(
+                    _drift(f"protected=(\n  '{pattern}'\n)", f"{pattern} @o\n"),
+                    [pattern],
+                )
 
     def test_syntax_check_fires(self) -> None:
         for pattern in ("!/a/", "\\#a", "/[ab]/"):
