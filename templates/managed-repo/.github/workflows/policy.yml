@@ -2,20 +2,24 @@ name: policy
 
 # policy.yml template for a repository managed by POLARIS (S6, ADR 0025).
 #
-# Install as .github/workflows/policy.yml. A failing check is signed off by the owner with a
-# ruleset bypass: a ruleset on the default branch that requires only the `policy` check,
-# with Repository admin as a bypass actor "for pull requests only". Keep tests and secret
-# scans in another ruleset with no bypass.
+# Install as .github/workflows/policy.yml. It has two jobs, and each needs its own ruleset on
+# the default branch. They block nothing until those rulesets exist.
 #
-# One rule so far: a pull request that changes a protected path fails (ADR 0026). It blocks
-# nothing until that ruleset exists.
+#   policy    Rules about what changed (ADR 0026, 0027): protected paths, test-runner config,
+#             dependency manifests, risky migrations. The owner signs off a failure with a
+#             bypass: a ruleset that requires only `policy`, with Repository admin as a bypass
+#             actor "for pull requests only" (ADR 0025).
+#   gitleaks  Secret scan of every commit in the pull request (ADR 0028). Its ruleset has an
+#             EMPTY bypass list, so a bypass of `policy` never waves through a secret. The
+#             scan runs after the push: on a public repository a key it finds has already
+#             leaked, so rotate it.
 #
-# A pull request runs its own copy of this file, so it can make this check pass. Read every
-# pull request that touches .github/ yourself, whatever the check says.
+# A pull request runs its own copy of this file, so it can make either check pass. Read every
+# pull request that touches .github/ yourself, whatever the checks say.
 #
 # Least privilege: read-only token, no secrets, no actions, and no working tree, so no file
 # from the pull request can be run. The repository is assumed public: never print file
-# names or contents, because anyone can read the log.
+# names, contents or findings, because anyone can read the log.
 
 # No path or branch filter: a required check that is filtered out stays pending for ever.
 # `edited` covers a change of base branch.
@@ -68,6 +72,8 @@ jobs:
             --name-only -z "${commits[1]}" "${SHA}" -- >"${RUNNER_TEMP}/changed.z"
           echo "policy: $(tr -cd '\0' <"${RUNNER_TEMP}/changed.z" | wc -c) changed file(s)"
       - name: Apply the rules
+        env:
+          SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           export LC_ALL=C
@@ -116,16 +122,124 @@ jobs:
                 fi
               fi
             done
-            if [ "${failed}" -ne 0 ]; then
-              echo "policy: read these in the pull request's Files changed tab before you bypass"
-            fi
             return "${failed}"
+          }
+
+          # Config that can switch acceptance tests off from outside tests/acceptance/.
+          rule_test_harness() {
+            local path lower hits=0
+            while IFS= read -r -d '' path; do
+              lower="${path,,}"
+              case "${lower##*/}" in
+                conftest.py | pytest.ini | .pytest.ini | tox.ini | noxfile.py)
+                  hits=$((hits + 1))
+                  ;;
+              esac
+            done <"${RUNNER_TEMP}/changed.z"
+            if [ "${hits}" -gt 0 ]; then
+              echo "policy: test runner config changed (${hits} path(s))"
+              return 1
+            fi
+          }
+
+          # What gets installed or fetched. Matched on the file name, in lower case.
+          rule_dependency_manifests() {
+            local path lower hits=0
+            while IFS= read -r -d '' path; do
+              lower="${path,,}"
+              case "${lower##*/}" in
+                pyproject.toml | setup.py | setup.cfg | requirements*.txt | constraints*.txt | \
+                  pipfile | pipfile.lock | poetry.lock | uv.lock | pdm.lock | pip.conf | \
+                  environment.yml | environment.yaml | \
+                  package.json | package-lock.json | npm-shrinkwrap.json | yarn.lock | \
+                  pnpm-lock.yaml | pnpm-workspace.yaml | .npmrc | .yarnrc.yml | bun.lock | bun.lockb | \
+                  cargo.toml | cargo.lock | go.mod | go.sum | go.work | pom.xml | \
+                  build.gradle | build.gradle.kts | settings.gradle | settings.gradle.kts | \
+                  libs.versions.toml | gradle.lockfile | gemfile | gemfile.lock | *.gemspec | \
+                  composer.json | composer.lock | *.csproj | packages.config | packages.lock.json | \
+                  directory.packages.props | vcpkg.json | conanfile.txt | conanfile.py | \
+                  pubspec.yaml | pubspec.lock | package.swift | package.resolved | mix.exs | mix.lock | \
+                  dockerfile* | *.dockerfile | compose*.yml | compose*.yaml | \
+                  docker-compose*.yml | docker-compose*.yaml | .gitmodules)
+                  hits=$((hits + 1))
+                  ;;
+                *.txt)
+                  if [[ /${lower} == */requirements/* ]]; then hits=$((hits + 1)); fi
+                  ;;
+              esac
+            done <"${RUNNER_TEMP}/changed.z"
+            if [ "${hits}" -gt 0 ]; then
+              echo "policy: dependency manifest changed (${hits} path(s))"
+              return 1
+            fi
+          }
+
+          # True if the pattern is in the file. A grep that errors stops the rule (fail closed).
+          found() {
+            local status=0
+            grep -qaiE -- "$1" "$2" || status=$?
+            if [ "${status}" -gt 1 ]; then exit "${status}"; fi
+            [ "${status}" -eq 0 ]
+          }
+
+          # Migrations are forward-only: an existing one is never changed, and a new one must
+          # be SQL we can read with no destructive or privilege-changing words (ADR 0027).
+          # Deliberately strict: a word in a comment counts too.
+          rule_risky_sql() {
+            local path lower entry sql flat words phrases
+            local edited=0 risky=0 code=0 unreadable=0
+            sql="${RUNNER_TEMP}/migration.sql"
+            flat="${RUNNER_TEMP}/migration.flat"
+            words='\b(drop|truncate|delete|update|rename|grant|revoke|disable|execute)\b'
+            phrases='\balter\b[^;]*\btype\b|\bset not null\b|\bsecurity definer\b|\balter system\b'
+            phrases+='|\b(create|alter) (role|user)\b|\bcopy\b[^;]*\bprogram\b|\bcreate or replace\b'
+            while IFS= read -r -d '' path; do
+              lower="/${path,,}"
+              # The folder itself counts: a file or link put where the folder should be.
+              case "${lower}" in
+                */migrations/* | */migration/* | */migrations | */migration) ;;
+                *) continue ;;
+              esac
+              entry="$(git --literal-pathspecs ls-tree "${SHA}^1" -- "${path}")"
+              if [ -n "${entry}" ]; then
+                edited=$((edited + 1))
+                continue
+              fi
+              entry="$(git --literal-pathspecs ls-tree "${SHA}" -- "${path}")"
+              case "${entry%% *}" in
+                100644 | 100755) ;;
+                *)
+                  unreadable=$((unreadable + 1))
+                  continue
+                  ;;
+              esac
+              case "${lower}" in
+                */migrations | */migration) unreadable=$((unreadable + 1)) ;;
+                *.py | *.js | *.ts | *.rb | *.go) code=$((code + 1)) ;;
+                *.sql)
+                  git cat-file blob "${SHA}:${path}" >"${sql}"
+                  if [ "$(tr -cd '\0' <"${sql}" | wc -c)" -ne 0 ]; then
+                    unreadable=$((unreadable + 1))
+                    continue
+                  fi
+                  tr -s '[:space:]' ' ' <"${sql}" >"${flat}"
+                  if found "${words}" "${sql}" || found "${phrases}" "${flat}"; then
+                    risky=$((risky + 1))
+                  fi
+                  ;;
+              esac
+            done <"${RUNNER_TEMP}/changed.z"
+            if [ $((edited + risky + code + unreadable)) -gt 0 ]; then
+              echo "policy: migrations: ${edited} changed or deleted, ${risky} with risky SQL," \
+                "${code} in code this rule cannot judge, ${unreadable} unreadable"
+              return 1
+            fi
           }
 
           # Every rule runs, because one bypass waves through the whole job. Each has its own
           # subshell, so a crash counts as a failure and the next rule still runs. Keep the
           # subshell out of `if` and `||`: bash would switch off `set -e` inside it.
-          rules=(rule_protected_paths)
+          rules=(rule_protected_paths rule_test_harness rule_dependency_manifests rule_risky_sql)
           failed=0
           for rule in "${rules[@]}"; do
             set +e
@@ -142,4 +256,108 @@ jobs:
               failed=1
             fi
           done
+          if [ "${failed}" -ne 0 ]; then
+            echo "policy: read the pull request's Files changed tab before you bypass"
+          fi
           exit "${failed}"
+
+  # Secret scan (ADR 0028). Required by its own ruleset with no bypass. Never add `if:` or
+  # `needs:`: GitHub counts a skipped job as a passed check.
+  gitleaks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # No token in this step. The version and checksum are an owner decision.
+      - name: Install gitleaks (exact version, checked against its SHA-256)
+        run: |
+          set -euo pipefail
+          version=8.30.1
+          sum=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          dir="${RUNNER_TEMP}/gitleaks"
+          base="https://github.com/gitleaks/gitleaks/releases/download"
+          mkdir -p "${dir}"
+          curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --retry 3 \
+            -o "${dir}/release.tar.gz" "${base}/v${version}/gitleaks_${version}_linux_x64.tar.gz"
+          if ! printf '%s  %s\n' "${sum}" "${dir}/release.tar.gz" | sha256sum --check --status; then
+            echo "gitleaks: checksum mismatch; failing closed"
+            exit 1
+          fi
+          tar -xzf "${dir}/release.tar.gz" -C "${dir}" gitleaks
+      # Every commit of the pull request is needed, not only the result: a key added and then
+      # removed is still in the history.
+      - name: Fetch the full history of the merge commit (read-only token)
+        env:
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          auth="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
+          echo "::add-mask::${auth}"
+          git init -q .
+          git -c credential.helper= \
+            -c "http.extraheader=Authorization: Basic ${auth}" \
+            fetch -q --no-tags "https://github.com/${REPO}" "${SHA}"
+      # We run git ourselves and pipe the patches to `gitleaks stdin`. `gitleaks git` exits 0
+      # when its own git fails, and applies path allowlists. Nothing from the pull request is
+      # on disk, so its .gitleaks.toml, .gitleaksignore and .gitattributes are never read.
+      - name: Scan the pull request's commits
+        env:
+          SHA: ${{ github.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          read -r -a commits <<<"$(git rev-list --parents -n 1 "${SHA}")"
+          if [ "${#commits[@]}" -ne 3 ] || [ "${commits[2]}" != "${HEAD_SHA}" ]; then
+            echo "gitleaks: not the merge of this pull request's head; failing closed"
+            exit 1
+          fi
+          range="${commits[1]}..${commits[2]}"
+          count="$(git rev-list --count "${range}")"
+          if [ "${count}" -eq 0 ] || [ "$(git rev-parse --is-shallow-repository)" != false ]; then
+            echo "gitleaks: scan failed: no commits or an incomplete history"
+            exit 1
+          fi
+          cat >"${RUNNER_TEMP}/gitleaks.toml" <<'TOML'
+          # Secret-scan rules for a repository managed by POLARIS (ADR 0028).
+          # The `gitleaks` job in policy.yml holds its own copy of this file and never reads the one in
+          # the repository, so editing this file does not change what CI scans for. A test keeps the two
+          # copies equal. No allowlist: a pull request must not be able to excuse its own finding.
+          title = "managed-repo secret scan"
+
+          [extend]
+          useDefault = true
+
+          [[rules]]
+          id = "polaris-sk-ant"
+          description = "Anthropic API key or token"
+          regex = '''sk-ant-[A-Za-z0-9_-]{20,}'''
+          keywords = ["sk-ant-"]
+          TOML
+          repo="$(git rev-parse --absolute-git-dir)"
+          mkdir -p "${RUNNER_TEMP}/empty"
+          cd "${RUNNER_TEMP}/empty"
+          # -m shows what a merge commit itself adds; --text reads files git calls binary.
+          # Removed lines are dropped, so a pull request that only deletes an old key passes.
+          # All scanner output is discarded: it can hold file names and the secret.
+          set +e
+          git --git-dir="${repo}" -c core.attributesFile=/dev/null log -p -U0 -m --text \
+            --no-color --no-ext-diff --no-textconv --no-renames --no-notes --no-show-signature \
+            --encoding=none --format=medium "${range}" -- |
+            { grep -av '^-' || [ "$?" -eq 1 ]; } |
+            "${RUNNER_TEMP}/gitleaks/gitleaks" stdin --config "${RUNNER_TEMP}/gitleaks.toml" \
+              --ignore-gitleaks-allow --gitleaks-ignore-path /dev/null --redact --no-banner \
+              --exit-code 42 >/dev/null 2>&1
+          status=("${PIPESTATUS[@]}")
+          set -e
+          if [ "${status[2]}" -eq 42 ]; then
+            echo "gitleaks: secret found in ${count} commit(s) scanned. Treat it as leaked: rotate" \
+              "it, then remove it from the branch history. A new commit does not clear this."
+            exit 1
+          fi
+          if [ "${status[0]}" -ne 0 ] || [ "${status[1]}" -ne 0 ] || [ "${status[2]}" -ne 0 ]; then
+            echo "gitleaks: scan failed; failing closed"
+            exit 1
+          fi
+          echo "gitleaks: no secret found in ${count} commit(s)"

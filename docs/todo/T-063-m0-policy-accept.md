@@ -1,11 +1,11 @@
 ---
 id: T-063
 title: "Add the acceptance-test edits rule to policy.yml"
-status: not_started
+status: in_review
 priority: P0
-produces: [templates/managed-repo/.github/workflows/policy.yml, tests/unit/test_managed_repo_templates.py]
+produces: [templates/managed-repo/.github/workflows/policy.yml, tests/unit/test_managed_repo_templates.py, docs/security/controls.md, docs/adr/0027-policy-content-rules.md]
 blocked_by: [T-061]
-updated: 2026-12-02
+updated: 2026-12-25
 roadmap: "M0 — Hardening / GitHub and repo controls (in each managed repo)"
 ---
 
@@ -38,3 +38,4 @@ It ships in the managed repo's workflow, which the owner installs.
 - Roadmap line covered: `policy.yml` rules: acceptance-test edits
 - Security invariant(s): S6.
 - Overlap with T-062 (2026-12-25): any change under `tests/acceptance/` already fails `rule_protected_paths`. This rule must add something distinct (a clearer message for changed or deleted tests, or a wider scope), or be dropped with a reason. It plugs into `rules=(...)`.
+- Owner decision 2026-12-25: the distinct part is test-runner config outside `tests/acceptance/` (`rule_test_harness`, ADR 0027).

@@ -4,13 +4,17 @@ CODEOWNERS asks for the owner's review when a change touches a path that judges 
 the agent (ADR 0024). It only asks: nothing is blocked until a ruleset in the managed repo
 requires code owner review.
 
-policy.yml holds the S6 rules (ADR 0025). The first fails a pull request that changes a
-protected path: the same list as CODEOWNERS, matched strictly (ADR 0026). It runs on pull
-requests that
-an agent or a stranger wrote, so it is held to an allow-list: any key, expression or
-trigger not named here fails. Its scripts are also run for real, with bash and git, on a
-fictional repository. A PR can still edit its own copy of the workflow; no test can stop
-that.
+policy.yml holds the S6 rules (ADR 0025 to 0027): protected paths (the same list as
+CODEOWNERS), test-runner config, dependency manifests and risky migrations. A second job,
+`gitleaks`, scans the pull request's commits for secrets (S4 and S12 support, ADR 0028).
+
+The workflow runs on pull requests that an agent or a stranger wrote, so it is held to an
+allow-list: any key, expression or trigger not named here fails. Its scripts are also run
+for real, with bash and git, on a fictional repository. A PR can still edit its own copy of
+the workflow; no test can stop that.
+
+The scan tests need the pinned gitleaks binary (on PATH, or named by POLARIS_GITLEAKS).
+Without it they skip; with POLARIS_REQUIRE_PARSERS=1, as in CI, they fail instead.
 
 The templates live in a public repo, so they name only a placeholder owner and are scanned
 with the same generic identity patterns as the host files (S12). A real handle goes into
@@ -21,9 +25,11 @@ Standard-library unittest; pytest collects it too.
 
 from __future__ import annotations
 
+import base64
 import importlib.util
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -58,6 +64,23 @@ FETCH_STEP = "Fetch the merge commit (read-only token, no working tree)"
 LIST_STEP = "List changed files"
 RULES_STEP = "Apply the rules"
 STEPS = (FETCH_STEP, LIST_STEP, RULES_STEP)
+INSTALL_STEP = "Install gitleaks (exact version, checked against its SHA-256)"
+HISTORY_STEP = "Fetch the full history of the merge commit (read-only token)"
+SCAN_STEP = "Scan the pull request's commits"
+SCAN_STEPS = (INSTALL_STEP, HISTORY_STEP, SCAN_STEP)
+# The only steps that may be handed the token.
+TOKEN_STEPS = frozenset((FETCH_STEP, HISTORY_STEP))
+RULES = (
+    "rule_protected_paths",
+    "rule_test_harness",
+    "rule_dependency_manifests",
+    "rule_risky_sql",
+)
+GITLEAKS_TOML = MANAGED / ".gitleaks.toml"
+OUR_CI = REPO / ".github" / "workflows" / "host-config-check.yml"
+# The approved dependency (ADR 0028). Changing either is a new owner decision.
+GITLEAKS_VERSION = "8.30.1"
+GITLEAKS_SHA256 = "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
 
 # Exact patterns, because a leading slash changes the meaning: `/.github/` is only the
 # top-level folder, while `.claude/` and `CLAUDE.md` match at any depth.
@@ -162,8 +185,20 @@ ALLOWED_KEYS = frozenset(
         "jobs.policy.steps.env.SHA",
         "jobs.policy.steps.env.HEAD_SHA",
         "jobs.policy.steps.env.GH_TOKEN",
+        "jobs.gitleaks",
+        "jobs.gitleaks.runs-on",
+        "jobs.gitleaks.timeout-minutes",
+        "jobs.gitleaks.steps",
+        "jobs.gitleaks.steps.name",
+        "jobs.gitleaks.steps.env",
+        "jobs.gitleaks.steps.run",
+        "jobs.gitleaks.steps.env.REPO",
+        "jobs.gitleaks.steps.env.SHA",
+        "jobs.gitleaks.steps.env.HEAD_SHA",
+        "jobs.gitleaks.steps.env.GH_TOKEN",
     )
 )
+STEP_NAME = re.compile(r"jobs\.[a-z]+\.steps\.name")
 EXACT_VALUES = {
     "on.pull_request.types": "[opened, synchronize, reopened, edited]",
     "permissions": "",
@@ -213,7 +248,7 @@ def _parse(text: str) -> tuple[list[tuple[str, str]], dict[str, str], list[str]]
         path = ".".join([name for _, name in parents] + [key])
         parents.append((indent, key))
         pairs.append((path, value))
-        if path == "jobs.policy.steps.name":
+        if STEP_NAME.fullmatch(path):
             step = value
         if key == "run" and value == "|":
             body: list[str] = []
@@ -247,11 +282,22 @@ def _violations(text: str) -> list[str]:
         for expression in EXPRESSION.findall(text)
         if expression not in ALLOWED_EXPRESSIONS
     ]
-    if text.count("github.token") > 1:
-        found.append("the token is handed to more than one place")
+    step = ""
+    holders: list[str] = []
+    for path, value in pairs:
+        if STEP_NAME.fullmatch(path):
+            step = value
+        if "github.token" in value:
+            holders.append(step if path.endswith(".steps.env.GH_TOKEN") else path)
+    if (
+        len(holders) != len(set(holders))
+        or set(holders) - TOKEN_STEPS
+        or text.count("github.token") != len(holders)
+    ):
+        found.append("the token is handed to something other than a fetch step")
     if any("${{" in script for script in scripts.values()):
         found.append("expression inside a run script (script injection)")
-    if sum(path == "jobs.policy.steps.run" for path, _ in pairs) != len(scripts):
+    if sum(path.endswith(".steps.run") for path, _ in pairs) != len(scripts):
         found.append("every run must be a named `run: |` block")
     return found
 
@@ -287,7 +333,9 @@ class PolicyWorkflowTest(unittest.TestCase):
         self.assertEqual(_violations(self.text), [])
 
     def test_the_steps_are_the_frame_then_the_rules(self) -> None:
-        self.assertEqual(list(_parse(self.text)[1]), list(STEPS))
+        self.assertEqual(list(_parse(self.text)[1]), list(STEPS + SCAN_STEPS))
+        jobs = [p for p, _ in _parse(self.text)[0] if re.fullmatch(r"jobs\.[^.]+", p)]
+        self.assertEqual(jobs, ["jobs.policy", "jobs.gitleaks"])
 
     def test_the_protected_list_matches_codeowners(self) -> None:
         script = _parse(self.text)[1].get(RULES_STEP, "")
@@ -629,7 +677,7 @@ class ProtectedPathsRuleTest(_ScriptsCase):
 
     def test_a_broken_rule_fails_and_does_not_hide_the_others(self) -> None:
         (self.runner_temp / "changed.z").write_bytes(b"src/app.py\0")
-        listed = "rules=(rule_protected_paths)"
+        listed = f"rules=({' '.join(RULES)})"
         script = self.scripts[RULES_STEP]
         self.assertEqual(script.count(listed), 1)
         stubs = (
@@ -641,7 +689,7 @@ class ProtectedPathsRuleTest(_ScriptsCase):
                 done = self.run_rules(
                     script.replace(
                         listed,
-                        f"{stubs}rules=({first} rule_after rule_protected_paths)",
+                        f"{stubs}rules=({first} rule_after {' '.join(RULES)})",
                     )
                 )
                 self.assertNotEqual(done.returncode, 0)
@@ -649,6 +697,450 @@ class ProtectedPathsRuleTest(_ScriptsCase):
                 self.assertIn(f"{first} FAILED", done.stdout)
                 self.assertIn("after ran", done.stdout)
                 self.assertIn("rule_protected_paths passed", done.stdout)
+
+
+class _RuleCase(_ScriptsCase):
+    """Fixture pull requests against the whole `policy` job; which rules failed."""
+
+    def check(
+        self,
+        change: Callable[[], None],
+        base: Callable[[], None] | None = None,
+    ) -> subprocess.CompletedProcess[str]:
+        return self.run_steps(*self.merge_of(change, base))
+
+    def adds(self, *names: str, text: str = "example\n") -> Callable[[], None]:
+        def change() -> None:
+            for name in names:
+                self.write(name, text)
+
+        return change
+
+    def assertRule(
+        self, done: subprocess.CompletedProcess[str], rule: str, *, fails: bool
+    ) -> None:
+        output = done.stdout + done.stderr
+        word = "FAILED" if fails else "passed"
+        self.assertIn(f"policy: {rule} {word}", output, output)
+        if fails:
+            self.assertNotEqual(done.returncode, 0, output)
+
+    def assertNamesFail(self, rule: str, names: tuple[str, ...]) -> None:
+        for name in names:
+            with self.subTest(name=name):
+                self.assertRule(self.check(self.adds(name)), rule, fails=True)
+
+    def assertNamesPass(self, rule: str, names: tuple[str, ...]) -> None:
+        self.assertRule(self.check(self.adds(*names)), rule, fails=False)
+
+
+class TestHarnessRuleTest(_RuleCase):
+    """T-063: config that can switch acceptance tests off from outside their folder."""
+
+    RULE = "rule_test_harness"
+
+    def test_runner_config_fails_at_any_depth_and_case(self) -> None:
+        self.assertNamesFail(
+            self.RULE,
+            (
+                "conftest.py",
+                "tests/conftest.py",
+                "src/deep/ConfTest.PY",
+                "pytest.ini",
+                ".pytest.ini",
+                "tox.ini",
+                "sub/noxfile.py",
+            ),
+        )
+
+    def test_near_misses_pass(self) -> None:
+        self.assertNamesPass(
+            self.RULE,
+            ("conftest.py.bak", "my_conftest.py", "tests/unit/test_a.py", "pytest.md"),
+        )
+
+    def test_deleting_one_fails(self) -> None:
+        done = self.check(
+            lambda: (self.server / "tests/conftest.py").unlink(),
+            lambda: self.write("tests/conftest.py"),
+        )
+        self.assertRule(done, self.RULE, fails=True)
+
+
+class DependencyManifestRuleTest(_RuleCase):
+    """T-064: a change to what gets installed or fetched."""
+
+    RULE = "rule_dependency_manifests"
+
+    def test_each_manifest_fails(self) -> None:
+        names = """
+            pyproject.toml setup.py setup.cfg requirements.txt requirements-dev.txt
+            constraints.txt requirements/base.txt a/requirements/x.txt Pipfile
+            Pipfile.lock poetry.lock uv.lock pdm.lock environment.yml environment.yaml
+            pip.conf package.json package-lock.json npm-shrinkwrap.json yarn.lock
+            pnpm-lock.yaml pnpm-workspace.yaml .npmrc .yarnrc.yml bun.lock bun.lockb
+            Cargo.toml Cargo.lock go.mod go.sum go.work pom.xml build.gradle
+            build.gradle.kts settings.gradle settings.gradle.kts gradle/libs.versions.toml
+            gradle.lockfile Gemfile Gemfile.lock a.gemspec composer.json composer.lock
+            App.csproj packages.config packages.lock.json Directory.Packages.props
+            vcpkg.json conanfile.txt conanfile.py pubspec.yaml pubspec.lock Package.swift
+            Package.resolved mix.exs mix.lock Dockerfile Dockerfile.dev app.Dockerfile
+            compose.yml compose.yaml compose.prod.yml docker-compose.yml
+            docker-compose.override.yaml .gitmodules deep/PACKAGE.JSON
+        """.split()  # noqa: SIM905 (a word list is easier to read)
+        for name in names:
+            with self.subTest(name=name):
+                # Only this rule: the list is what is under test.
+                self.assertTrue(self.rule_alone(name), name)
+
+    def rule_alone(self, name: str) -> bool:
+        """Run the rules step on a hand-written changed list; True if it failed."""
+        (self.runner_temp / "changed.z").write_bytes(name.encode() + b"\0")
+        done = subprocess.run(
+            ["bash", "-c", self.scripts[RULES_STEP]],
+            cwd=self.root,
+            env=self.env,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        return f"policy: {self.RULE} FAILED" in done.stdout
+
+    def test_near_misses_pass(self) -> None:
+        for name in (
+            "src/app.py",
+            "requirements.md",
+            "docs/requirements-notes.md",
+            "package.json.md",
+            "mydockerfile",
+            "compose.py",
+            "src/gemfile.rb",
+        ):
+            with self.subTest(name=name):
+                self.assertFalse(self.rule_alone(name), name)
+
+    def test_a_real_pull_request_fails_without_naming_the_file(self) -> None:
+        done = self.check(self.adds("secretive-name/requirements.txt"))
+        self.assertRule(done, self.RULE, fails=True)
+        self.assertNotIn("secretive-name", done.stdout + done.stderr)
+        self.assertIn("1 path(s)", done.stdout)
+
+
+class RiskySqlRuleTest(_RuleCase):
+    """T-065: destructive or privilege-changing migrations."""
+
+    RULE = "rule_risky_sql"
+    OLD = "migrations/0001_init.sql"
+
+    def sql(self, text: str, name: str = "migrations/0002_next.sql") -> None:
+        done = self.check(
+            self.adds(name, text=text),
+            lambda: self.write(self.OLD, "CREATE TABLE a (id int);\n"),
+        )
+        self.assertRule(done, self.RULE, fails=True)
+
+    def test_each_risky_statement_fails(self) -> None:
+        cases = (
+            "DROP TABLE a;",
+            "alter table a drop column b;",
+            "TRUNCATE a;",
+            "DELETE FROM a;",
+            "update a set b = 1;",
+            "ALTER TABLE a RENAME TO b;",
+            "GRANT ALL ON a TO public;",
+            "REVOKE ALL ON a FROM public;",
+            "ALTER TABLE a DISABLE TRIGGER ALL;",
+            "DO $$ BEGIN EXECUTE 'x'; END $$;",
+            "ALTER TABLE a\n  ALTER COLUMN b\n  TYPE text;",
+            "ALTER TABLE a ALTER b SET\tNOT\r\nNULL;",
+            "CREATE FUNCTION f() RETURNS int SECURITY DEFINER AS 'x';",
+            "ALTER SYSTEM SET work_mem = '1GB';",
+            "CREATE ROLE example SUPERUSER;",
+            "ALTER USER example SUPERUSER;",
+            "COPY a FROM PROGRAM 'id';",
+            "CREATE OR REPLACE VIEW v AS SELECT 1;",
+            "DROP/**/TABLE a;",
+            "-- drop this later\nSELECT 1;",
+        )
+        for text in cases:
+            with self.subTest(sql=text):
+                self.sql(text + "\n")
+
+    def test_folder_and_case_variants_fail(self) -> None:
+        for name in (
+            "db/Migration/V2__x.SQL",
+            "a/b/migrations/c/d.sql",
+            "Migrations/0002.sql",
+        ):
+            with self.subTest(name=name):
+                self.sql("DROP TABLE a;\n", name)
+
+    def test_harmless_migrations_and_other_sql_pass(self) -> None:
+        safe = (
+            "CREATE TABLE b (id int PRIMARY KEY, updated_at timestamptz NOT NULL);\n"
+            "CREATE INDEX b_i ON b (updated_at);\n"
+            "ALTER TABLE b ADD COLUMN note text;\n"
+        )
+
+        def change() -> None:
+            self.write("migrations/0002_next.sql", safe)
+            self.write("queries/cleanup.sql", "DROP TABLE a;\n")
+            self.write("migrations_notes/a.sql", "DROP TABLE a;\n")
+            self.write("migrations/README.md", "drop\n")
+
+        done = self.check(change, lambda: self.write(self.OLD))
+        self.assertRule(done, self.RULE, fails=False)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_changing_or_deleting_an_existing_migration_fails(self) -> None:
+        def base() -> None:
+            self.write(self.OLD, "CREATE TABLE a (id int);\n")
+
+        def edit() -> None:
+            self.write(self.OLD, "CREATE TABLE a (id bigint);\n")
+
+        def delete() -> None:
+            (self.server / self.OLD).unlink()
+
+        for change in (edit, delete):
+            with self.subTest(change=change.__name__):
+                done = self.check(change, base)
+                self.assertRule(done, self.RULE, fails=True)
+                self.assertIn("changed or deleted", done.stdout)
+
+    def test_what_cannot_be_judged_fails(self) -> None:
+        for name in (
+            "app/migrations/0002.py",
+            "migrations/2.js",
+            "migrations/2.ts",
+            "db/migration/2.rb",
+            "migrations/2.go",
+        ):
+            with self.subTest(name=name):
+                self.assertRule(self.check(self.adds(name)), self.RULE, fails=True)
+
+    def test_a_link_or_nul_byte_fails(self) -> None:
+        def link(name: str) -> None:
+            path = self.server / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.symlink_to("elsewhere")
+
+        for name in ("migrations/0002.sql", "migrations", "db/migration"):
+            with self.subTest(link=name):
+                done = self.check(partial(link, name))
+                self.assertRule(done, self.RULE, fails=True)
+        done = self.check(self.adds("migrations/3.sql", text="SELECT 1;\0\n"))
+        self.assertRule(done, self.RULE, fails=True)
+
+    def test_a_name_git_could_read_as_magic_is_taken_literally(self) -> None:
+        done = self.check(self.adds(":!x/migrations/1.sql", text="SELECT 1;\n"))
+        self.assertRule(done, self.RULE, fails=False)
+
+    def test_odd_names_are_read_and_never_printed(self) -> None:
+        name = "migrations/:(glob)*\n::error::x.sql"
+        done = self.check(self.adds(name, text="DROP TABLE hidden_table;\n"))
+        self.assertRule(done, self.RULE, fails=True)
+        output = done.stdout + done.stderr
+        for fragment in ("::error::", "hidden_table", "glob"):
+            self.assertNotIn(fragment, output)
+
+
+class GitleaksPinTest(unittest.TestCase):
+    """T-066: one version, one checksum, one config, everywhere."""
+
+    def setUp(self) -> None:
+        self.scripts = _parse(POLICY.read_text(encoding="utf-8"))[1]
+
+    def test_the_workflow_and_our_ci_pin_the_approved_release(self) -> None:
+        ci = OUR_CI.read_text(encoding="utf-8")
+        for text in (self.scripts.get(INSTALL_STEP, ""), ci):
+            self.assertIn(f"version={GITLEAKS_VERSION}\n", text)
+            self.assertIn(GITLEAKS_SHA256, text)
+            self.assertIn("sha256sum --check", text)
+            self.assertLess(text.index("sha256sum --check"), text.index("tar -x"))
+
+    def test_the_inline_config_equals_the_file(self) -> None:
+        inline = re.findall(
+            r"<<'TOML'\n(.*?)\nTOML\n", self.scripts.get(SCAN_STEP, ""), re.DOTALL
+        )
+        self.assertEqual(len(inline), 1)
+        config = GITLEAKS_TOML.read_text(encoding="utf-8")
+        self.assertEqual(inline[0] + "\n", config)
+        self.assertIn("useDefault = true", config)
+        self.assertNotRegex(config, r"(?im)^[ \t]*\[.*allowlist")
+
+
+class GitleaksInstallTest(_ScriptsCase):
+    def test_a_download_that_does_not_match_is_never_unpacked(self) -> None:
+        fake = self.root / "bin"
+        fake.mkdir()
+        curl = fake / "curl"
+        curl.write_text(
+            '#!/bin/sh\nwhile [ "$1" != -o ]; do shift; done\necho tampered >"$2"\n',
+            encoding="utf-8",
+        )
+        curl.chmod(0o755)
+        self.env["PATH"] = f"{fake}{os.pathsep}{self.env['PATH']}"
+        done = self.run_steps("", "", (INSTALL_STEP,))
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("checksum mismatch", done.stdout)
+        self.assertFalse((self.runner_temp / "gitleaks" / "gitleaks").exists())
+
+
+def _fake_key() -> str:
+    # Built at run time, so no key-shaped literal is ever committed.
+    return "sk-" + "ant-" + "api03-" + secrets.token_hex(24)
+
+
+class GitleaksScanTest(_ScriptsCase):
+    """T-066: the real binary and the template's own scripts on fixture pull requests."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        found = os.environ.get("POLARIS_GITLEAKS") or shutil.which("gitleaks")
+        if found is None:
+            reason = "gitleaks is not installed"
+            if os.environ.get("POLARIS_REQUIRE_PARSERS") == "1":
+                self.fail(f"POLARIS_REQUIRE_PARSERS=1 but {reason}")
+            self.skipTest(reason)
+        folder = self.runner_temp / "gitleaks"
+        folder.mkdir()
+        (folder / "gitleaks").symlink_to(Path(found).resolve())
+        self.key = _fake_key()
+
+    def scan(
+        self,
+        change: Callable[[], None],
+        base: Callable[[], None] | None = None,
+    ) -> subprocess.CompletedProcess[str]:
+        sha, head = self.merge_of(change, base)
+        return self.run_steps(sha, head, (HISTORY_STEP, SCAN_STEP))
+
+    def assertFound(self, done: subprocess.CompletedProcess[str]) -> None:
+        output = done.stdout + done.stderr
+        self.assertNotEqual(done.returncode, 0, output)
+        self.assertIn("gitleaks: secret found", output)
+        self.assertNotIn(self.key, output)
+
+    def assertClean(self, done: subprocess.CompletedProcess[str]) -> None:
+        output = done.stdout + done.stderr
+        self.assertEqual(done.returncode, 0, output)
+        self.assertIn("gitleaks: no secret found", output)
+
+    def adds(self, name: str, text: str) -> Callable[[], None]:
+        return partial(self.write, name, text)
+
+    def test_a_clean_pull_request_passes(self) -> None:
+        self.assertClean(self.scan(self.adds("src/app.py", "x = 1\n")))
+
+    def test_a_planted_key_fails_wherever_it_is(self) -> None:
+        line = f'token = "{self.key}"\n'
+        encoded = base64.b64encode(self.key.encode()).decode()
+        cases = {
+            "plain": ("src/app.py", line),
+            "allow comment": ("a.py", line.rstrip() + "  # gitleaks:allow\n"),
+            "node_modules": ("node_modules/a.js", line),
+            "image name": ("a.svg", line),
+            "lock file": ("package-lock.json", line),
+            "scan config": (".gitleaks.toml", line),
+            "after a NUL byte": ("a.bin", "\0" + line),
+            "base64": ("a.py", f'k = "{encoded}"\n'),
+            "file name": (f"{self.key}.txt", "x\n"),
+        }
+        for label, (name, text) in cases.items():
+            with self.subTest(case=label):
+                done = self.scan(self.adds(name, text))
+                self.assertFound(done)
+                self.assertNotIn("node_modules", done.stdout + done.stderr)
+
+    def test_a_key_removed_again_still_fails(self) -> None:
+        def change() -> None:
+            self.write("a.py", self.key + "\n")
+            self.commit()
+            self.write("a.py", "clean\n")
+
+        self.assertFound(self.scan(change))
+
+    def test_a_key_added_in_a_merge_commit_fails(self) -> None:
+        def change() -> None:
+            self.git("checkout", "-qb", "side")
+            self.write("side.txt")
+            self.commit()
+            self.git("checkout", "-q", "pr")
+            self.write("own.txt")
+            self.commit()
+            self.git("merge", "-q", "--no-ff", "--no-commit", "side")
+            self.write("evil.py", self.key + "\n")
+
+        self.assertFound(self.scan(change))
+
+    def test_a_key_only_in_a_commit_message_fails(self) -> None:
+        def change() -> None:
+            self.write("a.txt")
+            self.git("add", "-A")
+            self.git("commit", "-qm", f"subject\n\n- {self.key}")
+            self.write("b.txt")
+
+        self.assertFound(self.scan(change))
+
+    def test_the_pull_request_cannot_loosen_the_scan(self) -> None:
+        def change() -> None:
+            self.write("a.py", self.key + "\n")
+            self.write(".gitattributes", "a.py -diff\n")
+            self.write(".gitleaksignore", ":polaris-sk-ant:1\n:anthropic-api-key:1\n")
+            self.write(
+                ".gitleaks.toml",
+                "[[rules]]\nid = 'none'\nregex = 'zzzzzz'\n",
+            )
+
+        self.assertFound(self.scan(change))
+
+    def test_the_default_rules_are_on(self) -> None:
+        body = "\n".join(secrets.token_urlsafe(48) for _ in range(5))
+        dashes = "-" * 5
+        block = (
+            f"{dashes}BEGIN " + f"PRIVATE KEY{dashes}\n{body}\n"
+            f"{dashes}END " + f"PRIVATE KEY{dashes}\n"
+        )
+        self.assertFound(self.scan(self.adds("key.pem", block)))
+
+    def test_only_removing_an_old_key_passes(self) -> None:
+        done = self.scan(
+            lambda: (self.server / "old.py").unlink(),
+            lambda: self.write("old.py", self.key + "\n"),
+        )
+        self.assertClean(done)
+
+    def test_a_scanner_that_breaks_fails_the_job(self) -> None:
+        sha, head = self.merge_of(self.adds("a.txt", "x\n"))
+        binary = self.runner_temp / "gitleaks" / "gitleaks"
+        binary.unlink()
+        for body in ("exit 1", "cat >/dev/null; exit 1", "exit 0"):
+            with self.subTest(body=body):
+                binary.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+                binary.chmod(0o755)
+                if body == "exit 0":
+                    # A git that fails must fail the job even if the scanner is happy.
+                    fake = self.root / "bin"
+                    fake.mkdir()
+                    git = fake / "git"
+                    git.write_text(
+                        "#!/bin/sh\n"
+                        'case " $* " in *" log "*) exit 128;; esac\n'
+                        f'exec {shutil.which("git")} "$@"\n',
+                        encoding="utf-8",
+                    )
+                    git.chmod(0o755)
+                    self.env["PATH"] = f"{fake}{os.pathsep}{self.env['PATH']}"
+                done = self.run_steps(sha, head, (HISTORY_STEP, SCAN_STEP))
+                self.assertNotEqual(done.returncode, 0, done.stdout)
+                self.assertIn("gitleaks: scan failed", done.stdout)
+
+    def test_a_head_that_is_not_the_reviewed_one_fails(self) -> None:
+        sha, _ = self.merge_of(self.adds("a.txt", "x\n"))
+        done = self.run_steps(sha, "0" * 40, (HISTORY_STEP, SCAN_STEP))
+        self.assertNotEqual(done.returncode, 0)
+        self.assertNotIn("no secret found", done.stdout)
 
 
 class CodeownersTemplateTest(unittest.TestCase):
@@ -730,6 +1222,10 @@ class DetectorTest(unittest.TestCase):
             "self-hosted": ("ubuntu-24.04", "self-hosted"),
             "secret": (step, step + "        env:\n          SHA: ${{ secrets.X }}\n"),
             "injection": ("echo example", "echo ${{ github.sha }}"),
+            "token elsewhere": (
+                step,
+                step + "        env:\n          GH_TOKEN: ${{ github.token }}\n",
+            ),
             "one-line run": ("run: |\n          echo example", "run: echo example"),
         }
         for name, (old, new) in cases.items():

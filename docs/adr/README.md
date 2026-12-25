@@ -43,3 +43,5 @@ One file per decision. An accepted record is never edited: to reverse it, write 
 | [0024](0024-codeowners-template-paths.md) | Protected paths in the managed-repo CODEOWNERS template | accepted | 2026-12-24 |
 | [0025](0025-policy-workflow-design.md) | Frame of the managed-repo policy.yml and how the owner signs off | accepted | 2026-12-24 |
 | [0026](0026-protected-paths-matching.md) | Matching and reporting of protected paths in policy.yml | accepted | 2026-12-25 |
+| [0027](0027-policy-content-rules.md) | Content rules of the managed-repo policy.yml | accepted | 2026-12-25 |
+| [0028](0028-gitleaks-in-managed-repos.md) | gitleaks in managed repos: pin and scan design | accepted | 2026-12-25 |

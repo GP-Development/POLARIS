@@ -1,11 +1,11 @@
 ---
 id: T-064
 title: "Add the dependency-manifest change rule to policy.yml"
-status: not_started
+status: in_review
 priority: P0
-produces: [templates/managed-repo/.github/workflows/policy.yml, tests/unit/test_managed_repo_templates.py]
+produces: [templates/managed-repo/.github/workflows/policy.yml, tests/unit/test_managed_repo_templates.py, docs/security/controls.md, docs/adr/0027-policy-content-rules.md]
 blocked_by: [T-061]
-updated: 2026-12-02
+updated: 2026-12-25
 roadmap: "M0 — Hardening / GitHub and repo controls (in each managed repo)"
 ---
 
@@ -37,3 +37,4 @@ It ships in the managed repo's workflow, which the owner installs.
 
 - Roadmap line covered: `policy.yml` rules: dependency manifest changes
 - Security invariant(s): S6.
+- Owner approved the file list on 2026-12-25 (ADR 0027).

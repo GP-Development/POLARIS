@@ -1,0 +1,14 @@
+# Secret-scan rules for a repository managed by POLARIS (ADR 0028).
+# The `gitleaks` job in policy.yml holds its own copy of this file and never reads the one in
+# the repository, so editing this file does not change what CI scans for. A test keeps the two
+# copies equal. No allowlist: a pull request must not be able to excuse its own finding.
+title = "managed-repo secret scan"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "polaris-sk-ant"
+description = "Anthropic API key or token"
+regex = '''sk-ant-[A-Za-z0-9_-]{20,}'''
+keywords = ["sk-ant-"]
