@@ -1,11 +1,11 @@
 ---
 id: T-065
 title: "Add the risky-SQL-in-migrations rule to policy.yml"
-status: not_started
+status: in_review
 priority: P0
-produces: [templates/managed-repo/.github/workflows/policy.yml, tests/unit/test_managed_repo_templates.py]
+produces: [templates/managed-repo/.github/workflows/policy.yml, tests/unit/test_managed_repo_templates.py, docs/security/controls.md, docs/adr/0027-policy-content-rules.md]
 blocked_by: [T-061]
-updated: 2026-12-02
+updated: 2026-12-25
 roadmap: "M0 — Hardening / GitHub and repo controls (in each managed repo)"
 ---
 
@@ -37,3 +37,4 @@ It ships in the managed repo's workflow, which the owner installs.
 
 - Roadmap line covered: `policy.yml` rules: risky SQL in migrations
 - Security invariant(s): S6.
+- Owner decision 2026-12-25: strict keyword matching, comments included (ADR 0027).

@@ -15,7 +15,7 @@ generated_by: scripts/docsync.py
 
 The work tracker. One file per item under `docs/todo/`; edit the item, never this page. Create items with `python3 scripts/docsync.py new-todo <slug> --title "..." --priority P2`. Ids are permanent: a bad idea becomes `dropped` with a `## Why dropped`, never a deletion. Each item points at a section of the reference plan (`docs/plan/roadmap.md`) or says `none`.
 
-not_started: 327 · in_progress: 2 · blocked: 0 · in_review: 8 · done: 56 · dropped: 0
+not_started: 323 · in_progress: 2 · blocked: 0 · in_review: 12 · done: 56 · dropped: 0
 
 Last update: 2026-12-25
 
@@ -80,10 +80,10 @@ Last update: 2026-12-25
 | [T-060](T-060-m0-codeowners.md) | Write the CODEOWNERS template for managed repos | done | P0 | 2026-12-24 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-061](T-061-m0-policy-wf.md) | Write the policy.yml workflow skeleton for managed repos | done | P0 | 2026-12-24 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-062](T-062-m0-policy-protected.md) | Add the protected-paths rule to policy.yml | done | P0 | 2026-12-25 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
-| [T-063](T-063-m0-policy-accept.md) | Add the acceptance-test edits rule to policy.yml | not_started | P0 | 2026-12-02 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
-| [T-064](T-064-m0-policy-deps.md) | Add the dependency-manifest change rule to policy.yml | not_started | P0 | 2026-12-02 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
-| [T-065](T-065-m0-policy-sql.md) | Add the risky-SQL-in-migrations rule to policy.yml | not_started | P0 | 2026-12-02 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
-| [T-066](T-066-m0-gitleaks.md) | Add gitleaks with a custom sk-ant- rule to the managed-repo policy | not_started | P0 | 2026-12-02 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
+| [T-063](T-063-m0-policy-accept.md) | Add the acceptance-test edits rule to policy.yml | in_review | P0 | 2026-12-25 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
+| [T-064](T-064-m0-policy-deps.md) | Add the dependency-manifest change rule to policy.yml | in_review | P0 | 2026-12-25 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
+| [T-065](T-065-m0-policy-sql.md) | Add the risky-SQL-in-migrations rule to policy.yml | in_review | P0 | 2026-12-25 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
+| [T-066](T-066-m0-gitleaks.md) | Add gitleaks with a custom sk-ant- rule to the managed-repo policy | in_review | P0 | 2026-12-25 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-067](T-067-m0-policy-install.md) | Install CODEOWNERS and policy.yml in each managed repo | not_started | P0 | 2026-12-02 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-069](T-069-m0-mergemode-key.md) | Add the merge_mode key to config.example.toml | not_started | P0 | 2026-12-17 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-070](T-070-m0-mergemode-set.md) | Record merge_mode for each managed repo in instance config | not_started | P0 | 2026-12-02 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
