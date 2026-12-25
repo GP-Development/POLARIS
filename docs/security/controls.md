@@ -116,8 +116,8 @@ GitHub permissions and the checks above.
 Applied by the owner, by hand. The tests run the script against fakes and parse the files.
 The owner reported steps 17 and 18 matching Expected output on a host (2026-12-24): file
 ownership, the nine lines in `sudo -l`, and refusal of an extra argument and another
-command. **S11 is not yet proven by its exit test**. Only `status` and `deploy-status`
-have been run on a host.
+command. S11 later passed its exit test on a host (see "M0 exit test" below). Only `status`
+and `deploy-status` have been run on a host.
 
 | Control | Invariant(s) | Enforced by (file under `deploy/system/`) | Test | Added in |
 | --- | --- | --- | --- | --- |
@@ -134,8 +134,15 @@ The nftables rule covers only `claude-svc`. S11 limits what runs as root, nothin
 
 ### M0 exit test (`tests/invariants/m0.sh`: ADR 0029, runbook "M0 exit test")
 
-The owner runs it on the host, as root. **None of these has passed on a real host yet**
-(T-084). The tests run a copy of the script against fakes and local git repositories
+The owner runs it on the host, as root.
+
+**Host result, reported by the owner on 2026-12-25 (T-084).** S1, S2, S5 (early part), S7
+and S11 passed in one run. **S9 is not proven**: the script could not read the scan file,
+and the owner has deferred the scan with no end date (T-081). So the M0 exit test has not
+passed. These results are one moment in time, and S1 had only the planted canary to refuse,
+because no real secret was on the host. Rerun after secrets are added or the cage changes.
+
+The tests run a copy of the script against fakes and local git repositories
 (`tests/unit/test_m0_harness.py`). They prove how it judges evidence, not what the host or
 GitHub do. GitHub's refusal texts are written from memory: other wording gives FAIL, never
 PASS.

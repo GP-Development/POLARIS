@@ -169,14 +169,14 @@
       "verified_against": {}
     },
     "security-controls": {
-      "fingerprint": "1e5e43c4f7b6f1db",
+      "fingerprint": "9932fdebca317529",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-25",
-        "note": "Re-read the register after adding the 'M0 exit test' rows: each row matches m0.sh and names a test that exists in tests/unit/test_m0_harness.py; all marked not proven on a host. No stale dependency."
+        "note": "Re-read the whole register after recording the owner-reported host result (S9 not proven, deferred); corrected the S11 not-yet-proven sentence; no control added or changed"
       },
       "path": "docs/security/controls.md",
-      "reviewed_fingerprint": "1e5e43c4f7b6f1db",
+      "reviewed_fingerprint": "9932fdebca317529",
       "verified_against": {
         "path:.claude/settings.json": "4b35b8a2de653af1",
         "path:.github/workflows/**": "22bce74f2de8c4e3",

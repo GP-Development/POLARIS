@@ -15,7 +15,7 @@ generated_by: scripts/docsync.py
 
 The work tracker. One file per item under `docs/todo/`; edit the item, never this page. Create items with `python3 scripts/docsync.py new-todo <slug> --title "..." --priority P2`. Ids are permanent: a bad idea becomes `dropped` with a `## Why dropped`, never a deletion. Each item points at a section of the reference plan (`docs/plan/roadmap.md`) or says `none`.
 
-not_started: 316 · in_progress: 2 · blocked: 0 · in_review: 15 · done: 60 · dropped: 0
+not_started: 315 · in_progress: 3 · blocked: 0 · in_review: 15 · done: 60 · dropped: 0
 
 Last update: 2026-12-25
 
@@ -100,7 +100,7 @@ Last update: 2026-12-25
 | [T-081](T-081-m0x-s9.md) | Add the S9 check to the M0 exit test | in_review | P0 | 2026-12-25 | M0 — Hardening / Exit test |
 | [T-082](T-082-m0x-s11.md) | Add the S11 check to the M0 exit test | in_review | P0 | 2026-12-25 | M0 — Hardening / Exit test |
 | [T-083](T-083-m0x-s5.md) | Test that the App token cannot push to main on the POLARIS repo | in_review | P0 | 2026-12-25 | M0 — Hardening / Exit test |
-| [T-084](T-084-m0x-run.md) | Run the M0 exit test on the real host | not_started | P0 | 2026-12-02 | M0 — Hardening / Exit test |
+| [T-084](T-084-m0x-run.md) | Run the M0 exit test on the real host | in_progress | P0 | 2026-12-25 | M0 — Hardening / Exit test |
 | [T-085](T-085-m0x-record.md) | Record the M0 exit-test results in the controls register | not_started | P0 | 2026-12-02 | M0 — Hardening / Exit test |
 | [T-086](T-086-m0x-walkthrough.md) | Walk through the M0 controls live | not_started | P0 | 2026-12-02 | M0 — Hardening / Exit test |
 | [T-087](T-087-m0done.md) | Mark M0 done | not_started | P0 | 2026-12-02 | M0 — Hardening / Exit test |
