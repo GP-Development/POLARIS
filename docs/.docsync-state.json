@@ -27,7 +27,8 @@
     "0025",
     "0026",
     "0027",
-    "0028"
+    "0028",
+    "0029"
   ],
   "adrs": {
     "0001": "77eb3150bf8d72c8",
@@ -64,14 +65,14 @@
       "verified_against": {}
     },
     "data-flow": {
-      "fingerprint": "a4992f11e5a7b929",
+      "fingerprint": "ee34d138565a8614",
       "last_review": {
         "by": "claude-code",
-        "date": "2026-12-24",
-        "note": "Re-read the whole doc. Changed only the ops agent flow to say the owner reported it installed; the M0 exit test has not run."
+        "date": "2026-12-25",
+        "note": "Re-read after adding the M0 exit test flow: token and scan paths match m0.sh and the runbook. Earlier flows unchanged; no file it governs changed."
       },
       "path": "docs/architecture/data-flow.md",
-      "reviewed_fingerprint": "a4992f11e5a7b929",
+      "reviewed_fingerprint": "ee34d138565a8614",
       "verified_against": {
         "path:deploy/system/nftables/**": "f2be831dc052b5e8",
         "path:deploy/system/polkit/**": "415d1a40e3783138",
@@ -144,14 +145,14 @@
       "verified_against": {}
     },
     "runbook": {
-      "fingerprint": "5fd564a7f9dff34c",
+      "fingerprint": "d5532e872b2fb45b",
       "last_review": {
         "by": "claude-code",
-        "date": "2026-12-24",
-        "note": "Re-recorded after merging main. Stale deploy/system/**: runbook and deploy files are unchanged by the merge from the version checked for steps 17 and 18. Host behaviour is not verified."
+        "date": "2026-12-25",
+        "note": "Re-read the runbook after adding the 'M0 exit test' section and the updated 'Not in this step' row, against tests/invariants/m0.sh: steps unchanged, no deploy/system file changed, the new commands and expected output match the script. No stale dependency. Nothing was run on a host."
       },
       "path": "docs/runbook.md",
-      "reviewed_fingerprint": "5fd564a7f9dff34c",
+      "reviewed_fingerprint": "d5532e872b2fb45b",
       "verified_against": {
         "path:deploy/system/**": "549e4fae6fe52df1"
       }
@@ -168,14 +169,14 @@
       "verified_against": {}
     },
     "security-controls": {
-      "fingerprint": "206d043d1cdd8a8f",
+      "fingerprint": "1e5e43c4f7b6f1db",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-25",
-        "note": "Checked .github/workflows/**: host-config-check now installs pinned gitleaks 8.30.1; docs-check and roadmap-check unchanged. Re-read the CI and policy rows; added rows for T-063 to T-066 and the pin, matched against the tests."
+        "note": "Re-read the register after adding the 'M0 exit test' rows: each row matches m0.sh and names a test that exists in tests/unit/test_m0_harness.py; all marked not proven on a host. No stale dependency."
       },
       "path": "docs/security/controls.md",
-      "reviewed_fingerprint": "206d043d1cdd8a8f",
+      "reviewed_fingerprint": "1e5e43c4f7b6f1db",
       "verified_against": {
         "path:.claude/settings.json": "4b35b8a2de653af1",
         "path:.github/workflows/**": "22bce74f2de8c4e3",

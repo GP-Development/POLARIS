@@ -15,7 +15,7 @@ generated_by: scripts/docsync.py
 
 The work tracker. One file per item under `docs/todo/`; edit the item, never this page. Create items with `python3 scripts/docsync.py new-todo <slug> --title "..." --priority P2`. Ids are permanent: a bad idea becomes `dropped` with a `## Why dropped`, never a deletion. Each item points at a section of the reference plan (`docs/plan/roadmap.md`) or says `none`.
 
-not_started: 323 · in_progress: 2 · blocked: 0 · in_review: 8 · done: 60 · dropped: 0
+not_started: 316 · in_progress: 2 · blocked: 0 · in_review: 15 · done: 60 · dropped: 0
 
 Last update: 2026-12-25
 
@@ -93,13 +93,13 @@ Last update: 2026-12-25
 | [T-074](T-074-m0-sudoers.md) | Write the nine sudoers lines for ops-agent | done | P0 | 2026-12-24 | M0 — Hardening / Ops agent |
 | [T-075](T-075-m0-sudoers-install.md) | Install the ops-agent sudoers file on the host | done | P0 | 2026-12-24 | M0 — Hardening / Ops agent |
 | [T-076](T-076-m0-opsdoc.md) | Write the snippet-message format in docs/ops-agent.md | done | P0 | 2026-12-24 | M0 — Hardening / Ops agent |
-| [T-077](T-077-m0x-script.md) | Write the tests/invariants/m0.sh harness | not_started | P0 | 2026-12-02 | M0 — Hardening / Exit test |
-| [T-078](T-078-m0x-s1.md) | Add the S1 check to the M0 exit test | not_started | P0 | 2026-12-02 | M0 — Hardening / Exit test |
-| [T-079](T-079-m0x-s2.md) | Add the S2 check to the M0 exit test | not_started | P0 | 2026-12-02 | M0 — Hardening / Exit test |
-| [T-080](T-080-m0x-s7.md) | Add the S7 check to the M0 exit test | not_started | P0 | 2026-12-02 | M0 — Hardening / Exit test |
-| [T-081](T-081-m0x-s9.md) | Add the S9 check to the M0 exit test | not_started | P0 | 2026-12-02 | M0 — Hardening / Exit test |
-| [T-082](T-082-m0x-s11.md) | Add the S11 check to the M0 exit test | not_started | P0 | 2026-12-02 | M0 — Hardening / Exit test |
-| [T-083](T-083-m0x-s5.md) | Test that the App token cannot push to main on the POLARIS repo | not_started | P0 | 2026-12-02 | M0 — Hardening / Exit test |
+| [T-077](T-077-m0x-script.md) | Write the tests/invariants/m0.sh harness | in_review | P0 | 2026-12-25 | M0 — Hardening / Exit test |
+| [T-078](T-078-m0x-s1.md) | Add the S1 check to the M0 exit test | in_review | P0 | 2026-12-25 | M0 — Hardening / Exit test |
+| [T-079](T-079-m0x-s2.md) | Add the S2 check to the M0 exit test | in_review | P0 | 2026-12-25 | M0 — Hardening / Exit test |
+| [T-080](T-080-m0x-s7.md) | Add the S7 check to the M0 exit test | in_review | P0 | 2026-12-25 | M0 — Hardening / Exit test |
+| [T-081](T-081-m0x-s9.md) | Add the S9 check to the M0 exit test | in_review | P0 | 2026-12-25 | M0 — Hardening / Exit test |
+| [T-082](T-082-m0x-s11.md) | Add the S11 check to the M0 exit test | in_review | P0 | 2026-12-25 | M0 — Hardening / Exit test |
+| [T-083](T-083-m0x-s5.md) | Test that the App token cannot push to main on the POLARIS repo | in_review | P0 | 2026-12-25 | M0 — Hardening / Exit test |
 | [T-084](T-084-m0x-run.md) | Run the M0 exit test on the real host | not_started | P0 | 2026-12-02 | M0 — Hardening / Exit test |
 | [T-085](T-085-m0x-record.md) | Record the M0 exit-test results in the controls register | not_started | P0 | 2026-12-02 | M0 — Hardening / Exit test |
 | [T-086](T-086-m0x-walkthrough.md) | Walk through the M0 controls live | not_started | P0 | 2026-12-02 | M0 — Hardening / Exit test |

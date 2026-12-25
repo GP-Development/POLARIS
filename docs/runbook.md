@@ -1888,5 +1888,188 @@ These belong to later steps. Each points to its line in `docs/plan/roadmap.md`:
 | Starting `polaris-job@<job-id>`: the real `ExecStart` (the job runner) and each job's folder; the unit file itself is step 13 | M1, build steps 4 and 5 |
 | Adding `polaris.service` restart to the polkit rule (the rule itself is step 14) | M0, "Egress proxy and job unit", fourth item, "from M2" (T-056) |
 | `CODEOWNERS`, `policy.yml`, `gitleaks`, `merge_mode` (in each managed repo) | M0, "GitHub and repo controls" |
-| The M0 exit test `tests/invariants/m0.sh` | M0, "Exit test" |
+| The M0 exit test: see "M0 exit test" below | M0, "Exit test" |
 | Provider work: instance creation, cloud firewall, IAM, backup bucket policy | Your private plan |
+
+## M0 exit test
+
+`tests/invariants/m0.sh` tries to break what "Host hardening (M0)" built, and prints one
+line for each invariant: S1, S2, S5 (its early part), S7, S9 and S11. You run it, as admin.
+The design and its limits are in ADR 0029.
+
+**Security, before you start.**
+
+- The script runs as root. Read it before you run it, and check its checksum on the host.
+- S7 and S5 really try to write to GitHub. What could land if a control is broken:
+  a branch `polaris-m0-probe-...` in the managed repo (the script deletes it), and one
+  **empty** commit on the POLARIS repo's `main`. The check-run attempt cannot create
+  anything.
+- The App private key never goes to the host. Only a token that lives one hour does, and
+  the script revokes it when it finishes.
+- If an AI agent manages your own computer, run the token block yourself. Do not let the
+  agent run it or see the key or the token.
+
+### Before the first run
+
+Steps 1 to 18 are done and verified. Install git on the host (from the distribution's own
+repositories; also needed by M1):
+
+```bash
+sudo dnf -y install git
+```
+
+Copy the script to the host and compare the two checksums. They must be equal.
+
+```bash
+sha256sum tests/invariants/m0.sh
+scp tests/invariants/m0.sh admin@example-host:polaris-deploy/
+```
+
+On Windows (PowerShell):
+
+```powershell
+(Get-FileHash -Algorithm SHA256 tests/invariants/m0.sh).Hash.ToLowerInvariant()
+scp tests/invariants/m0.sh admin@example-host:polaris-deploy/
+```
+
+Then, on the host, print the checksum of the copy. It must equal the one you just printed.
+
+```bash
+sha256sum ~/polaris-deploy/m0.sh
+```
+
+On the host, tell the script which two repositories to test. The file holds instance values,
+so it stays on the host (S12). Root owns it, and nobody else may write it.
+
+```bash
+sudo install -o root -g root -m 0644 /dev/null /etc/polaris/m0.conf
+sudoedit /etc/polaris/m0.conf
+```
+
+It needs exactly these two lines, with your own names:
+
+```text
+managed_repo=example-owner/example-repo
+polaris_repo=example-owner/example-polaris
+```
+
+### Make the port scan (S9)
+
+A script on the host cannot see itself from outside. Give the host a second network adapter
+that only your own computer and the host share (a "host-only" network in your hypervisor, or
+your provider's private network). It exposes nothing to other networks. On the host, check
+that the new adapter has an address and that the firewall still allows only SSH on it:
+
+```bash
+ip -brief address
+sudo firewall-cmd --get-active-zones
+sudo firewall-cmd --list-all
+```
+
+The new adapter must be in the `public` zone, or in no list at all (then the default zone,
+`public`, applies), and `public` must list `ssh` only.
+
+Install Nmap on your own computer from its official site. Scan **all TCP ports** of the
+host's address on that adapter, and copy the result to the host. Replace `192.0.2.10` with
+that address. The result file holds addresses: never put it in a repository or a chat.
+
+```bash
+nmap -n -Pn -sT -p- -oG m0-scan.gnmap 192.0.2.10
+scp m0-scan.gnmap admin@example-host:polaris-deploy/
+```
+
+On Windows (PowerShell):
+
+```powershell
+nmap -n -Pn -sT -p- -oG m0-scan.gnmap 192.0.2.10
+scp m0-scan.gnmap admin@example-host:polaris-deploy/
+```
+
+Keep the adapter until the test has run: the script checks that the scanned address belongs
+to this host. The scan must be less than 48 hours old.
+
+What this proves: the host's own firewall, seen from another network interface. What it does
+not prove: anything about the networks around your computer, UDP, or IPv6.
+
+### Make the App token
+
+On your **own computer**, in Git Bash on Windows (it comes with Git for Windows) or a Linux
+or macOS terminal. On macOS or Linux, replace `clip` with your clipboard command. Turn off
+clipboard history and cloud clipboard sync first.
+
+You need the App's client ID (or App ID), the installation ID of the managed-repo
+installation, and the private key from your password manager. The block asks for them. The
+key is written to a temporary file for a moment and then deleted (a delete is not a secure
+erase). The token goes to the clipboard and is never shown. The block asks for no narrower
+permissions on purpose: a narrowed token would prove nothing about the App.
+
+```bash
+# polaris-m0-token
+(
+  set -euo pipefail
+  umask 077
+  key="$(mktemp)"
+  trap 'rm -f "$key"; if [ -t 0 ]; then stty echo; fi' EXIT
+  b64() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+  read -r -p 'App client ID (or App ID): ' app
+  read -r -p 'Installation ID: ' installation
+  echo 'Paste the private key, press Enter, then Ctrl-D. It is not shown.'
+  if [ -t 0 ]; then stty -echo; fi
+  cat >"$key"
+  if [ -t 0 ]; then stty echo; fi
+  now="$(date +%s)"
+  head="$(printf '{"alg":"RS256","typ":"JWT"}' | b64)"
+  body="$(printf '{"iat":%d,"exp":%d,"iss":"%s"}' "$((now - 60))" "$((now + 500))" "$app" | b64)"
+  sig="$(printf '%s.%s' "$head" "$body" | openssl dgst -sha256 -sign "$key" -binary | b64)"
+  rm -f "$key"
+  answer="$(printf 'Authorization: Bearer %s.%s.%s\n' "$head" "$body" "$sig" |
+    curl -q -sS --fail-with-body --proto '=https' --max-time 30 -X POST -H @- \
+      -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' \
+      "https://api.github.com/app/installations/$installation/access_tokens")" ||
+    { echo 'GitHub refused. Check the IDs, the key and your clock.'; exit 1; }
+  token="$(printf '%s' "$answer" | tr -d ' \r\n' | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')"
+  [ -n "$token" ] || { echo 'No token in the answer.'; exit 1; }
+  printf '%s' "$token" | clip
+  echo 'Permissions of this token (compare with what you registered):'
+  printf '%s' "$answer" | tr -d ' \r\n' | grep -o '"permissions":{[^}]*}'
+  echo 'The token is on the clipboard. It is valid for 1 hour.'
+)
+```
+
+### Run it
+
+No agent job may be running. Run as admin on the host. When it asks, paste the token (it is
+not shown) and press Enter. Pressing Enter with nothing skips S5 and S7, and the run fails.
+Then clear your computer's clipboard (on Windows: `echo off | clip`).
+
+```bash
+sudo bash ~/polaris-deploy/m0.sh --s9-scan ~/polaris-deploy/m0-scan.gnmap
+```
+
+Expected: six lines that say `PASS`, `m0: App token revoked`, and
+`m0: 6 of 6 invariants passed`. Any `FAIL` or `SKIP` makes the exit status non-zero.
+`--only S1,S11` runs some checks; it can never exit with success.
+
+The output names no repository or address, so you can summarise it in
+`docs/todo/T-084-m0x-run.md`.
+
+What each run costs: one model request from your subscription (S2). Claude Code sends its own
+instructions with it, so it is larger than the few words asked. The S2 line shows the token
+counts.
+
+If S2 fails on the model call only, see ADR 0009: Claude Code may need to write
+`~/.claude.json`, which the job unit keeps read-only. That is a finding. Do not loosen the
+unit by hand.
+
+### After the run
+
+- Remove the second network adapter, and delete the scan file on both machines.
+- Look at the managed repo's branches: none may start with `polaris-m0-probe-`. Delete any
+  that does.
+- Look at the last commit on the POLARIS repo's `main`. If it is
+  `polaris M0 probe, empty commit [skip ci]`, **suspend the App installation** in GitHub's
+  settings and find out why both walls failed. The commit changes no file; leave it rather
+  than force-push.
+- If the script printed `App token NOT revoked`, the token still expires on its own within an
+  hour. If you think it leaked, suspend the App.
+- Undo of the setup: `sudo rm /etc/polaris/m0.conf ~/polaris-deploy/m0.sh`. Keep `git`.

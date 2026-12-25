@@ -1,11 +1,11 @@
 ---
 id: T-077
 title: "Write the tests/invariants/m0.sh harness"
-status: not_started
+status: in_review
 priority: P0
 produces: [tests/invariants/m0.sh, tests/unit/test_repo_hygiene.py]
 blocked_by: [T-029]
-updated: 2026-12-02
+updated: 2026-12-25
 roadmap: "M0 — Hardening / Exit test"
 ---
 
@@ -36,3 +36,4 @@ The script is repo work; it can only run on the real host as admin.
 ## Notes
 
 - Roadmap line covered: `tests/invariants/m0.sh`, run as admin, switching into each user
+- 2026-12-25: The harness and its tests are in this PR. shellcheck, ruff, mypy --strict and pytest pass locally.

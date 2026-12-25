@@ -103,6 +103,21 @@ If the process dies: a restart or a log rotation can be run again. `clean-jobs` 
 some folders, and the next run takes them. `security-updates` runs as its own unit, so it
 continues if the SSH session drops; its permit is already used.
 
+### M0 exit test (S1, S2, S5 early, S7, S9, S11)
+
+Run by the owner, as root, by hand (`tests/invariants/m0.sh`, ADR 0029). Two things enter
+the host from outside:
+
+| Thing | Path | Stored | Gone when |
+| --- | --- | --- | --- |
+| App installation token (1 hour) | Made on the owner's computer from the private key, pasted at a hidden prompt | A shell variable, and two `polaris`-only files in `/run` (memory) that `curl` and `git` read | The run ends: files removed, token revoked |
+| Port-scan result | `nmap` on the owner's computer, copied over SSH | A file in the admin's home | The owner deletes it |
+
+The token goes only to `api.github.com` and `github.com`, from the `polaris` user. The job
+unit never sees it. Probe results travel from the unit to the script through a file in `/run`
+that systemd writes. The script prints verdicts only: no repository names, addresses or file
+contents.
+
 ## Flows planned
 
 Not built yet, so not described here. They arrive with the roadmap steps that build them

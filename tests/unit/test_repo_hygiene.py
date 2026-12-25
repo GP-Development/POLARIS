@@ -40,9 +40,7 @@ CITED_FILES = ("CLAUDE.md", "config.example.toml")
 # Paths the docs cite on purpose before they exist. Each needs a reason. An entry whose
 # file now exists must be removed (test_planned_paths_are_still_planned), so this list
 # cannot quietly become a place to hide missing files.
-PLANNED = {
-    "tests/invariants/m0.sh": "M0 exit test; written in a later M0 step (roadmap, M0 exit test)",
-}
+PLANNED: dict[str, str] = {}
 CHECKED_DOCS = ("CLAUDE.md", "docs/security/controls.md")
 BACKTICKED = re.compile(r"`([^`\n]+)`")
 
