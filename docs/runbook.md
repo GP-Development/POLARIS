@@ -1970,8 +1970,15 @@ The new adapter must be in the `public` zone, or in no list at all (then the def
 `public`, applies), and `public` must list `ssh` only.
 
 Install Nmap on your own computer from its official site. Scan **all TCP ports** of the
-host's address on that adapter, and copy the result to the host. Replace `192.0.2.10` with
-that address. The result file holds addresses: never put it in a repository or a chat.
+host's address on that adapter, and copy the result to the host.
+
+**`192.0.2.10` below is a placeholder, not your address.** It comes from a range reserved for
+documentation examples (RFC 5737). Replace it with the address that `ip -brief address`, run
+on the host, shows for the new adapter, without the `/24`-style suffix. Do not use `127.0.0.1`
+or the address of another adapter. `admin` and `example-host` are placeholders too: use your
+admin account and the way you normally reach the host.
+
+The result file holds addresses: never put it in a repository or a chat.
 
 ```bash
 nmap -n -Pn -sT -p- -oG m0-scan.gnmap 192.0.2.10

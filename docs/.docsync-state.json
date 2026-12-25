@@ -145,14 +145,14 @@
       "verified_against": {}
     },
     "runbook": {
-      "fingerprint": "d5532e872b2fb45b",
+      "fingerprint": "cef1c27bf4f720a0",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-25",
-        "note": "Re-read the runbook after adding the 'M0 exit test' section and the updated 'Not in this step' row, against tests/invariants/m0.sh: steps unchanged, no deploy/system file changed, the new commands and expected output match the script. No stale dependency. Nothing was run on a host."
+        "note": "Re-read the S9 port scan section after adding the placeholder-address explanation; commands unchanged; no deploy/system file changed"
       },
       "path": "docs/runbook.md",
-      "reviewed_fingerprint": "d5532e872b2fb45b",
+      "reviewed_fingerprint": "cef1c27bf4f720a0",
       "verified_against": {
         "path:deploy/system/**": "549e4fae6fe52df1"
       }
