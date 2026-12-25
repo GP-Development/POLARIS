@@ -37,3 +37,4 @@ It ships in the managed repo's workflow, which the owner installs.
 
 - Roadmap line covered: `policy.yml` rules: acceptance-test edits
 - Security invariant(s): S6.
+- Overlap with T-062 (2026-12-25): any change under `tests/acceptance/` already fails `rule_protected_paths`. This rule must add something distinct (a clearer message for changed or deleted tests, or a wider scope), or be dropped with a reason. It plugs into `rules=(...)`.

@@ -42,3 +42,4 @@ One file per decision. An accepted record is never edited: to reverse it, write 
 | [0023](0023-agent-ops-verbs.md) | Agent-ops verbs | accepted | 2026-12-24 |
 | [0024](0024-codeowners-template-paths.md) | Protected paths in the managed-repo CODEOWNERS template | accepted | 2026-12-24 |
 | [0025](0025-policy-workflow-design.md) | Frame of the managed-repo policy.yml and how the owner signs off | accepted | 2026-12-24 |
+| [0026](0026-protected-paths-matching.md) | Matching and reporting of protected paths in policy.yml | accepted | 2026-12-25 |

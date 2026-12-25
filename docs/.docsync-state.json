@@ -24,7 +24,8 @@
     "0022",
     "0023",
     "0024",
-    "0025"
+    "0025",
+    "0026"
   ],
   "adrs": {
     "0001": "77eb3150bf8d72c8",
@@ -43,7 +44,8 @@
     "0014": "0f79cdee26d818a7",
     "0023": "f08e9982b399bbcb",
     "0024": "55ac2c7dd9b03baf",
-    "0025": "a7eb1da98bfaffd6"
+    "0025": "a7eb1da98bfaffd6",
+    "0026": "71eef40652ee50cc"
   },
   "docs": {
     "claude-rules": {
@@ -162,14 +164,14 @@
       "verified_against": {}
     },
     "security-controls": {
-      "fingerprint": "b4e30ce7b900b1ab",
+      "fingerprint": "26f6d5bb06c764c4",
       "last_review": {
         "by": "claude-code",
-        "date": "2026-12-24",
-        "note": "Re-read the whole register after adding the policy.yml row (T-061, ADR 0025). Checked the row against the template and its test: paths and test class names exist; it claims no rules, no install and no run on GitHub. Other rows unchanged."
+        "date": "2026-12-25",
+        "note": "T-062: re-read the register; reworded the protected-paths row so it cites no path absent from this repo. Meaning unchanged"
       },
       "path": "docs/security/controls.md",
-      "reviewed_fingerprint": "b4e30ce7b900b1ab",
+      "reviewed_fingerprint": "26f6d5bb06c764c4",
       "verified_against": {
         "path:.claude/settings.json": "4b35b8a2de653af1",
         "path:.github/workflows/**": "e333a833e3b06615",
@@ -586,6 +588,6 @@
     "T-392",
     "T-393"
   ],
-  "updated": "2026-12-24",
+  "updated": "2026-12-25",
   "version": 2
 }
