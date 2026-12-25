@@ -1,7 +1,7 @@
 ---
 id: T-062
 title: "Add the protected-paths rule to policy.yml"
-status: in_review
+status: done
 priority: P0
 produces: [templates/managed-repo/.github/workflows/policy.yml, tests/unit/test_managed_repo_templates.py, docs/security/controls.md, docs/adr/0026-protected-paths-matching.md]
 blocked_by: [T-061]
@@ -39,3 +39,4 @@ It ships in the managed repo's workflow, which the owner installs.
 - Security invariant(s): S6.
 - Owner decision 2026-12-24: same list as `CODEOWNERS`, strict matching, one step with isolated rules, pattern-and-count output (ADR 0026).
 - 2026-12-25: built and tested locally. Not run on GitHub; first exercised at T-067. Set `done` after the PR is merged.
+- 2026-12-25: PR merged; all three CI checks passed on it. Done means the rule is in the template: it blocks nothing until T-067 installs it.

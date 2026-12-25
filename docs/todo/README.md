@@ -15,7 +15,7 @@ generated_by: scripts/docsync.py
 
 The work tracker. One file per item under `docs/todo/`; edit the item, never this page. Create items with `python3 scripts/docsync.py new-todo <slug> --title "..." --priority P2`. Ids are permanent: a bad idea becomes `dropped` with a `## Why dropped`, never a deletion. Each item points at a section of the reference plan (`docs/plan/roadmap.md`) or says `none`.
 
-not_started: 327 · in_progress: 2 · blocked: 0 · in_review: 9 · done: 55 · dropped: 0
+not_started: 327 · in_progress: 2 · blocked: 0 · in_review: 8 · done: 56 · dropped: 0
 
 Last update: 2026-12-25
 
@@ -79,7 +79,7 @@ Last update: 2026-12-25
 | [T-059](T-059-m0-setup-token.md) | Log in once as claude-svc with claude setup-token | done | P0 | 2026-12-24 | M0 — Hardening / Egress proxy and job unit |
 | [T-060](T-060-m0-codeowners.md) | Write the CODEOWNERS template for managed repos | done | P0 | 2026-12-24 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-061](T-061-m0-policy-wf.md) | Write the policy.yml workflow skeleton for managed repos | done | P0 | 2026-12-24 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
-| [T-062](T-062-m0-policy-protected.md) | Add the protected-paths rule to policy.yml | in_review | P0 | 2026-12-25 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
+| [T-062](T-062-m0-policy-protected.md) | Add the protected-paths rule to policy.yml | done | P0 | 2026-12-25 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-063](T-063-m0-policy-accept.md) | Add the acceptance-test edits rule to policy.yml | not_started | P0 | 2026-12-02 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-064](T-064-m0-policy-deps.md) | Add the dependency-manifest change rule to policy.yml | not_started | P0 | 2026-12-02 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-065](T-065-m0-policy-sql.md) | Add the risky-SQL-in-migrations rule to policy.yml | not_started | P0 | 2026-12-02 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
