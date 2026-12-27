@@ -1,6 +1,6 @@
 # 0015 — Allow Squid to enter its SELinux domain under NoNewPrivileges
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-24
 - Roadmap step: M0, "Egress proxy and job unit" (T-386)
 

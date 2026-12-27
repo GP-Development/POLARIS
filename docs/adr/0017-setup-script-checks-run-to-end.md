@@ -1,6 +1,6 @@
 # 0017 — Run Verify blocks to their end in the host setup script
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-24
 - Roadmap step: M0, "Host and users" and the runbook "Host hardening (M0)"; TODO T-387
 

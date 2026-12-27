@@ -5,7 +5,7 @@ status: not_started
 priority: P0
 produces: [polaris/executor/settings_template.py, tests/unit/test_runner.py, docs/security/controls.md]
 blocked_by: [T-101]
-updated: 2026-12-02
+updated: 2026-12-27
 roadmap: "M1 — One job, by hand / Build order"
 ---
 
@@ -35,3 +35,7 @@ Code and tests in a PR, proven by unit or integration tests with fakes and a thr
 
 - Roadmap line covered: `--settings in/settings.json`
 - Security invariant(s): defence in depth for S1, S2.
+- 2026-12-27: Owner accepted ADR 0022 with a planned mitigation for this item: deny the job's
+  tools `~/.claude/.credentials.json` (`Read` deny rule plus `sandbox.credentials.files`), and
+  refuse to run without the sandbox. Needs `bubblewrap` and `socat` (owner's call). Check that
+  the sandbox starts inside `polaris-job@.service`.

@@ -1,6 +1,6 @@
 # 0021 — Defer the backup bucket and age key until backups are built
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-24
 - Roadmap step: Stage P, the backup bucket line (T-020 to T-024)
 

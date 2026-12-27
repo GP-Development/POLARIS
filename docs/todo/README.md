@@ -122,7 +122,7 @@ Last update: 2026-12-27
 | [T-103](T-103-m1-runner-id.md) | Validate the job ID in the job runner | not_started | P0 | 2026-12-02 | M1 — One job, by hand / Build order |
 | [T-104](T-104-m1-runner-clone.md) | Clone --shared and check out base_sha in the job runner | not_started | P0 | 2026-12-02 | M1 — One job, by hand / Build order |
 | [T-105](T-105-m1-runner-claude.md) | Run claude -p with the fixed flag set | not_started | P0 | 2026-12-02 | M1 — One job, by hand / Build order |
-| [T-106](T-106-m1-runner-settings.md) | Write the agent's in/settings.json permission file | not_started | P0 | 2026-12-02 | M1 — One job, by hand / Build order |
+| [T-106](T-106-m1-runner-settings.md) | Write the agent's in/settings.json permission file | not_started | P0 | 2026-12-27 | M1 — One job, by hand / Build order |
 | [T-107](T-107-m1-runner-transcript.md) | Stream the agent transcript to the job folder | not_started | P0 | 2026-12-02 | M1 — One job, by hand / Build order |
 | [T-108](T-108-m1-runner-bundle.md) | Bundle base_sha..HEAD in the job runner | not_started | P0 | 2026-12-02 | M1 — One job, by hand / Build order |
 | [T-109](T-109-m1-runner-done.md) | Write result.json and rename DONE last | not_started | P0 | 2026-12-02 | M1 — One job, by hand / Build order |

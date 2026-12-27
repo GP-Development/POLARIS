@@ -1,6 +1,6 @@
 # 0016 — Replace the Squid package's folder and log rotation rules
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-24
 - Roadmap step: M0, "Egress proxy and job unit" (T-386)
 
