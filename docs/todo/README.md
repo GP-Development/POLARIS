@@ -15,7 +15,7 @@ generated_by: scripts/docsync.py
 
 The work tracker. One file per item under `docs/todo/`; edit the item, never this page. Create items with `python3 scripts/docsync.py new-todo <slug> --title "..." --priority P2`. Ids are permanent: a bad idea becomes `dropped` with a `## Why dropped`, never a deletion. Each item points at a section of the reference plan (`docs/plan/roadmap.md`) or says `none`.
 
-not_started: 317 · in_progress: 3 · blocked: 0 · in_review: 1 · done: 75 · dropped: 0
+not_started: 316 · in_progress: 3 · blocked: 0 · in_review: 1 · done: 76 · dropped: 0
 
 Last update: 2026-12-27
 
@@ -85,7 +85,7 @@ Last update: 2026-12-27
 | [T-065](T-065-m0-policy-sql.md) | Add the risky-SQL-in-migrations rule to policy.yml | done | P0 | 2026-12-25 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-066](T-066-m0-gitleaks.md) | Add gitleaks with a custom sk-ant- rule to the managed-repo policy | done | P0 | 2026-12-25 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-067](T-067-m0-policy-install.md) | Install CODEOWNERS and policy.yml in each managed repo | not_started | P0 | 2026-12-02 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
-| [T-069](T-069-m0-mergemode-key.md) | Add the merge_mode key to config.example.toml | not_started | P0 | 2026-12-17 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
+| [T-069](T-069-m0-mergemode-key.md) | Add the merge_mode key to config.example.toml | done | P0 | 2026-12-27 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-070](T-070-m0-mergemode-set.md) | Record merge_mode for each managed repo in instance config | not_started | P0 | 2026-12-02 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-071](T-071-m0-verbs.md) | Decide and record the nine agent-ops verbs | done | P0 | 2026-12-24 | M0 — Hardening / Ops agent |
 | [T-072](T-072-m0-agentops.md) | Write the agent-ops script with a case over the nine verbs | done | P0 | 2026-12-24 | M0 — Hardening / Ops agent |
@@ -108,7 +108,7 @@ Last update: 2026-12-27
 | [T-089](T-089-m1-roles.md) | Add the polaris_migrator and agent_ro roles and their grants | not_started | P0 | 2026-12-02 | M1 — One job, by hand / Build order |
 | [T-090](T-090-m1-roles-hba.md) | Add pg_hba and pg_ident lines for the new roles | not_started | P0 | 2026-12-02 | M1 — One job, by hand / Build order |
 | [T-091](T-091-m1-migrate.md) | Build polaris migrate with checksum refusal of edited migrations | not_started | P0 | 2026-12-02 | M1 — One job, by hand / Build order |
-| [T-092](T-092-m1-config.md) | Build the pydantic config model loaded from /etc/polaris/config.toml | not_started | P0 | 2026-12-02 | M1 — One job, by hand / Build order |
+| [T-092](T-092-m1-config.md) | Build the pydantic config model loaded from /etc/polaris/config.toml | not_started | P0 | 2026-12-27 | M1 — One job, by hand / Build order |
 | [T-093](T-093-m1-secrets.md) | Read secrets from files only, never env vars | not_started | P0 | 2026-12-02 | M1 — One job, by hand / Build order |
 | [T-094](T-094-m1-config-example.md) | Document every M1 config key in config.example.toml | not_started | P0 | 2026-12-02 | M1 — One job, by hand / Build order |
 | [T-095](T-095-m1-config-host.md) | Write the real config and secret files on the host | not_started | P0 | 2026-12-02 | M1 — One job, by hand / Build order |
