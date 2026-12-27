@@ -1,7 +1,7 @@
 ---
 id: T-395
 title: "Enable the pre-commit hook at cloud session start (redo PR 21)"
-status: in_review
+status: done
 priority: P1
 produces: [docs/adr/0030-cloud-session-hook.md, docs/security/controls.md, docs/documentation-system.md, docs/process/session-loop.md, tests/unit/test_repo_hygiene.py]
 blocked_by: []
@@ -26,7 +26,7 @@ A new cloud session runs the S12 identity check and docsync check on commit with
 
 - [x] A `SessionStart` hook in `.claude/settings.json` sets `core.hooksPath` in cloud sessions only, and a test written first pins the command.
 - [x] An ADR records the choice and a row in `docs/security/controls.md` names S12 and its test.
-- [ ] A new cloud session shows `core.hooksPath` set.
+- [x] A new cloud session shows `core.hooksPath` set.
 - [x] Every path in `produces` exists and none is a `stub` or `draft`.
 - [x] Every doc in `produces` has been re-read and reviewed.
 - [x] `python3 scripts/docsync.py check` passes.
@@ -37,3 +37,9 @@ A new cloud session runs the S12 identity check and docsync check on commit with
   now taken. The private denylist stays out of the cloud.
 - 2026-12-27: built and tested; the tests failed first. The owner accepted ADR 0030.
   Open: a new cloud session after the merge must show `core.hooksPath` set.
+- 2026-12-27: confirmed in a new cloud session (one repository, after PR 42 merged). The first
+  command run, `git config --show-origin core.hooksPath`, printed (tab between the fields):
+  `file:.git/config	scripts/hooks`
+  `CLAUDE_CODE_REMOTE` was `true`. Nobody had set the path by hand, the environment had no
+  setup script, no global or system value existed, and the older checkout the session started
+  from (39ce7a4) had no `SessionStart` entry. So the hook set it.
