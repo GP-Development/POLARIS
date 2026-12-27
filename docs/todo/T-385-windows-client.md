@@ -5,7 +5,7 @@ status: in_review
 priority: P1
 produces: [docs/adr/0014-windows-client-and-line-endings.md, docs/runbook.md, docs/security/controls.md]
 blocked_by: []
-updated: 2026-12-23
+updated: 2026-12-27
 roadmap: none
 ---
 
@@ -28,9 +28,10 @@ The owner can follow the runbook from Windows 11 PowerShell, and a Windows check
 - [x] Every client-side block in the runbook has a PowerShell twin, and tests run the copy and login-check blocks.
 - [ ] The owner has run the PowerShell blocks on Windows 11 (Windows PowerShell 5.1 is not tested in CI).
 - [x] The owner has accepted ADR 0014 (2026-12-23).
-- [ ] Every path in `produces` exists and none is a `stub` or `draft`.
-- [ ] Every doc in `produces` has been re-read and reviewed.
-- [ ] `python3 scripts/docsync.py check` passes.
+- [x] Every path in `produces` exists and none is a `stub` or `draft`.
+- [x] Every doc in `produces` has been re-read and reviewed.
+- [x] `python3 scripts/docsync.py check` passes.
 
 ## Notes
 - Asked for by the owner 2026-12-23, after a real setup failed with `bash\r`.
+- 2026-12-27: Checked and kept `in_review`. PR #16 is merged. Owner to confirm: the PowerShell blocks on Windows 11.

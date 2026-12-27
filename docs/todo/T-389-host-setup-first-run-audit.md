@@ -5,7 +5,7 @@ status: in_review
 priority: P0
 produces: [docs/adr/0018-polkit-check-as-root.md, docs/runbook.md, docs/security/controls.md]
 blocked_by: []
-updated: 2026-12-24
+updated: 2026-12-27
 roadmap: "M0 — Hardening"
 ---
 
@@ -29,9 +29,9 @@ The owner can run the M0 host setup on a real RHEL-compatible 9 host without a s
 - [x] Each approved fix has a test that fails without it, or a stated reason why no test can.
 - [ ] The checksum list and the re-copy steps work on a host that has run some steps already.
 - [ ] The owner has run the changed checks on a real host.
-- [ ] Every path in `produces` exists and none is a `stub` or `draft`.
-- [ ] Every doc in `produces` has been re-read and reviewed.
-- [ ] `python3 scripts/docsync.py check` passes.
+- [x] Every path in `produces` exists and none is a `stub` or `draft`.
+- [x] Every doc in `produces` has been re-read and reviewed.
+- [x] `python3 scripts/docsync.py check` passes.
 
 ## Notes
 
@@ -39,3 +39,4 @@ The owner can run the M0 host setup on a real RHEL-compatible 9 host without a s
 - Security invariant(s): S1, S2, S9, S11.
 - Plan approved 2026-12-24. Not done on purpose: F10 (a squid update may reset the owner of
   `squid.conf`; not confirmed on a host) and T-388.
+- 2026-12-27: Checked and kept `in_review`. PR #19 is merged. Owner to confirm: the checksum and re-copy steps on a partly set up host, and the changed checks on a real host.

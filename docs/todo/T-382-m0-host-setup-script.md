@@ -5,7 +5,7 @@ status: in_review
 priority: P2
 produces: [docs/runbook.md, docs/adr/0011-host-setup-script.md]
 blocked_by: []
-updated: 2026-12-02
+updated: 2026-12-27
 roadmap: "M0 — Hardening"
 ---
 
@@ -32,11 +32,11 @@ a good idea at all, are the owner's (CLAUDE.md section 2: the owner applies `dep
 - [x] `tests/unit/test_setup_script_sync.py` written before the script, and it passes.
 - [x] Mutation check: changing one command in the script, the same command in the runbook, or removing a lockout confirmation each fails a test.
 - [x] A controls row for the script and for the sync test is in `docs/security/controls.md`.
-- [ ] The owner has accepted or rejected ADR 0011.
+- [x] The owner has accepted or rejected ADR 0011.
 - [ ] The owner has run `--dry-run`, then a real run on a snapshot host, and compared each step's Verify output with the runbook. **Not done by Claude Code: CI cannot run privileged steps.**
-- [ ] Every path in `produces` exists and none is a `stub` or `draft`.
-- [ ] Every doc in `produces` has been re-read and reviewed.
-- [ ] `python3 scripts/docsync.py check` passes.
+- [x] Every path in `produces` exists and none is a `stub` or `draft`.
+- [x] Every doc in `produces` has been re-read and reviewed.
+- [x] `python3 scripts/docsync.py check` passes.
 
 ## Notes
 
@@ -45,3 +45,4 @@ a good idea at all, are the owner's (CLAUDE.md section 2: the owner applies `dep
 - Design choices: ADR 0011 (location, owner-run, exact-text test, refusals, print-only blocks).
 - Not built, by decision: a fully automatic mode, `shellcheck` in CI (a new dependency, the owner's call).
 - The script's interactive path (prompts, typed confirmations, running blocks) is **not exercised by any test**: it refuses to run anywhere but a RHEL-compatible 9 host. Tests cover the refusals, `--dry-run`, argument handling and the exact-text match.
+- 2026-12-27: Checked and kept `in_review`. PR #9 is merged; ADR 0011 is accepted (commit 923cf9e). Owner to confirm: a `--dry-run` and a real run on a snapshot host.
