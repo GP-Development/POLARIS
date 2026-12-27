@@ -180,14 +180,14 @@
       "verified_against": {}
     },
     "security-controls": {
-      "fingerprint": "a7ac489598203f58",
+      "fingerprint": "5652b59d7480f38f",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-27",
-        "note": "Re-read the whole register against .claude/settings.json: added the SessionStart row, pointed the executable-bit and docsync rows to it. Other rows about settings.json still match."
+        "note": "T-395: read the whole register. Checked the SessionStart row against .claude/settings.json, ADR 0030 and this cloud session (core.hooksPath set from .git/config by the hook). Only that row changed; other rows were read, not re-verified against code or a host. No stale dependencies."
       },
       "path": "docs/security/controls.md",
-      "reviewed_fingerprint": "a7ac489598203f58",
+      "reviewed_fingerprint": "5652b59d7480f38f",
       "verified_against": {
         "path:.claude/settings.json": "7d5aae93f5a8bdae",
         "path:.github/workflows/**": "22bce74f2de8c4e3",
