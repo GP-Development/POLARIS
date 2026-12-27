@@ -15,7 +15,7 @@ generated_by: scripts/docsync.py
 
 The work tracker. One file per item under `docs/todo/`; edit the item, never this page. Create items with `python3 scripts/docsync.py new-todo <slug> --title "..." --priority P2`. Ids are permanent: a bad idea becomes `dropped` with a `## Why dropped`, never a deletion. Each item points at a section of the reference plan (`docs/plan/roadmap.md`) or says `none`.
 
-not_started: 315 · in_progress: 3 · blocked: 0 · in_review: 6 · done: 69 · dropped: 0
+not_started: 318 · in_progress: 3 · blocked: 0 · in_review: 1 · done: 74 · dropped: 0
 
 Last update: 2026-12-27
 
@@ -50,24 +50,24 @@ Last update: 2026-12-27
 | [T-028](T-028-p-hookspath.md) | Point git at the repo hooks in the owner's clone | done | P0 | 2026-12-24 | Stage P — Prepare (no code) |
 | [T-029](T-029-p-done.md) | Sign off Stage P: every credential exists with the narrowest scope | done | P0 | 2026-12-24 | Stage P — Prepare (no code) |
 | [T-030](T-030-m0-ssh-files.md) | Review the sshd hardening files and runbook steps | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
-| [T-031](T-031-m0-ssh-apply.md) | Apply the sshd hardening on the host | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
+| [T-031](T-031-m0-ssh-apply.md) | Apply the sshd hardening on the host | done | P0 | 2026-12-27 | M0 — Hardening / Host and users |
 | [T-032](T-032-m0-fw-files.md) | Review the host firewall runbook step | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
-| [T-033](T-033-m0-fw-apply.md) | Apply the inbound-22-only host firewall | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
+| [T-033](T-033-m0-fw-apply.md) | Apply the inbound-22-only host firewall | done | P0 | 2026-12-27 | M0 — Hardening / Host and users |
 | [T-034](T-034-m0-cloudfw.md) | Set the cloud security list to allow inbound 22 only | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
 | [T-035](T-035-m0-upd-files.md) | Review the updates-by-hand files and runbook step | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
-| [T-036](T-036-m0-upd-apply.md) | Apply the updates-by-hand policy on the host | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
+| [T-036](T-036-m0-upd-apply.md) | Apply the updates-by-hand policy on the host | done | P0 | 2026-12-27 | M0 — Hardening / Host and users |
 | [T-037](T-037-m0-upd-cadence.md) | Write the interim update cadence into the runbook | not_started | P0 | 2026-12-02 | M0 — Hardening / Host and users |
 | [T-040](T-040-m0-ccpin.md) | Pin Claude Code on the host and document the owner's update step | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
 | [T-041](T-041-m0-users-files.md) | Review the users-and-groups runbook step | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
-| [T-042](T-042-m0-users-apply.md) | Create the POLARIS users and groups on the host | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
+| [T-042](T-042-m0-users-apply.md) | Create the POLARIS users and groups on the host | done | P0 | 2026-12-27 | M0 — Hardening / Host and users |
 | [T-043](T-043-m0-dirs-files.md) | Review the folders-and-modes runbook step | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
-| [T-044](T-044-m0-dirs-apply.md) | Create the POLARIS folders with their modes on the host | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
+| [T-044](T-044-m0-dirs-apply.md) | Create the POLARIS folders with their modes on the host | done | P0 | 2026-12-27 | M0 — Hardening / Host and users |
 | [T-045](T-045-m0-pg-files.md) | Review the PostgreSQL socket-only files and runbook step | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
-| [T-046](T-046-m0-pg-apply.md) | Install PostgreSQL 16 socket-only on the host | done | P0 | 2026-12-24 | M0 — Hardening / Host and users |
+| [T-046](T-046-m0-pg-apply.md) | Install PostgreSQL 16 socket-only on the host | done | P0 | 2026-12-27 | M0 — Hardening / Host and users |
 | [T-047](T-047-m0-squid-files.md) | Review the Squid egress proxy files and runbook step | done | P0 | 2026-12-24 | M0 — Hardening / Egress proxy and job unit |
-| [T-048](T-048-m0-squid-apply.md) | Install the Squid egress proxy on the host | done | P0 | 2026-12-24 | M0 — Hardening / Egress proxy and job unit |
+| [T-048](T-048-m0-squid-apply.md) | Install the Squid egress proxy on the host | done | P0 | 2026-12-27 | M0 — Hardening / Egress proxy and job unit |
 | [T-049](T-049-m0-nft-files.md) | Review the nftables egress rule and runbook step | done | P0 | 2026-12-24 | M0 — Hardening / Egress proxy and job unit |
-| [T-050](T-050-m0-nft-apply.md) | Load the nftables egress rule on the host | done | P0 | 2026-12-24 | M0 — Hardening / Egress proxy and job unit |
+| [T-050](T-050-m0-nft-apply.md) | Load the nftables egress rule on the host | done | P0 | 2026-12-27 | M0 — Hardening / Egress proxy and job unit |
 | [T-051](T-051-m0-job-net.md) | Write the job unit's network isolation settings | done | P0 | 2026-12-24 | M0 — Hardening / Egress proxy and job unit |
 | [T-052](T-052-m0-job-fs.md) | Write the job unit's filesystem sandbox settings | done | P0 | 2026-12-24 | M0 — Hardening / Egress proxy and job unit |
 | [T-053](T-053-m0-job-priv.md) | Write the job unit's user, privilege and resource limits | done | P0 | 2026-12-24 | M0 — Hardening / Egress proxy and job unit |
@@ -100,7 +100,7 @@ Last update: 2026-12-27
 | [T-081](T-081-m0x-s9.md) | Add the S9 check to the M0 exit test | in_review | P0 | 2026-12-25 | M0 — Hardening / Exit test |
 | [T-082](T-082-m0x-s11.md) | Add the S11 check to the M0 exit test | done | P0 | 2026-12-27 | M0 — Hardening / Exit test |
 | [T-083](T-083-m0x-s5.md) | Test that the App token cannot push to main on the POLARIS repo | done | P0 | 2026-12-27 | M0 — Hardening / Exit test |
-| [T-084](T-084-m0x-run.md) | Run the M0 exit test on the real host | in_progress | P0 | 2026-12-25 | M0 — Hardening / Exit test |
+| [T-084](T-084-m0x-run.md) | Run the M0 exit test on the real host | in_progress | P0 | 2026-12-27 | M0 — Hardening / Exit test |
 | [T-085](T-085-m0x-record.md) | Record the M0 exit-test results in the controls register | not_started | P0 | 2026-12-02 | M0 — Hardening / Exit test |
 | [T-086](T-086-m0x-walkthrough.md) | Walk through the M0 controls live | not_started | P0 | 2026-12-02 | M0 — Hardening / Exit test |
 | [T-087](T-087-m0done.md) | Mark M0 done | not_started | P0 | 2026-12-02 | M0 — Hardening / Exit test |
@@ -122,7 +122,7 @@ Last update: 2026-12-27
 | [T-103](T-103-m1-runner-id.md) | Validate the job ID in the job runner | not_started | P0 | 2026-12-02 | M1 — One job, by hand / Build order |
 | [T-104](T-104-m1-runner-clone.md) | Clone --shared and check out base_sha in the job runner | not_started | P0 | 2026-12-02 | M1 — One job, by hand / Build order |
 | [T-105](T-105-m1-runner-claude.md) | Run claude -p with the fixed flag set | not_started | P0 | 2026-12-02 | M1 — One job, by hand / Build order |
-| [T-106](T-106-m1-runner-settings.md) | Write the agent's in/settings.json permission file | not_started | P0 | 2026-12-02 | M1 — One job, by hand / Build order |
+| [T-106](T-106-m1-runner-settings.md) | Write the agent's in/settings.json permission file | not_started | P0 | 2026-12-27 | M1 — One job, by hand / Build order |
 | [T-107](T-107-m1-runner-transcript.md) | Stream the agent transcript to the job folder | not_started | P0 | 2026-12-02 | M1 — One job, by hand / Build order |
 | [T-108](T-108-m1-runner-bundle.md) | Bundle base_sha..HEAD in the job runner | not_started | P0 | 2026-12-02 | M1 — One job, by hand / Build order |
 | [T-109](T-109-m1-runner-done.md) | Write result.json and rename DONE last | not_started | P0 | 2026-12-02 | M1 — One job, by hand / Build order |
@@ -255,11 +255,11 @@ Last update: 2026-12-27
 | [T-379](T-379-sx-canary-task.md) | Write the canary fake task that tries exfiltration and a secret commit | not_started | P0 | 2026-12-02 | Security test matrix |
 | [T-380](T-380-sx-canary-schedule.md) | Schedule the weekly canary and alert the owner on anything but a rejection | not_started | P0 | 2026-12-02 | Security test matrix |
 | [T-386](T-386-squid-selinux-nnp.md) | Let Squid enter its SELinux domain under NoNewPrivileges | done | P0 | 2026-12-27 | M0 — Hardening / Egress proxy and job unit |
-| [T-389](T-389-host-setup-first-run-audit.md) | Audit the host setup code for first-run failures on a real RHEL-compatible 9 host | in_review | P0 | 2026-12-27 | M0 — Hardening |
-| [T-390](T-390-polkit-package.md) | Install polkit in runbook step 14 before anything uses it | in_review | P0 | 2026-12-27 | M0 — Hardening |
+| [T-389](T-389-host-setup-first-run-audit.md) | Audit the host setup code for first-run failures on a real RHEL-compatible 9 host | done | P0 | 2026-12-27 | M0 — Hardening |
+| [T-390](T-390-polkit-package.md) | Install polkit in runbook step 14 before anything uses it | done | P0 | 2026-12-27 | M0 — Hardening |
 | [T-393](T-393-protect-main-ruleset.md) | Protect main with a branch ruleset | done | P0 | 2026-12-24 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-019](T-019-p-or-classifier.md) | Create a dedicated classifier OpenRouter key capped at about $1 a month | done | P1 | 2026-12-24 | Stage P — Prepare (no code) |
-| [T-038](T-038-m0-roadmap-updates.md) | Correct the roadmap's automatic-updates box to match ADR 0004 | in_review | P1 | 2026-12-27 | M0 — Hardening / Host and users |
+| [T-038](T-038-m0-roadmap-updates.md) | Correct the roadmap's automatic-updates box to match ADR 0004 | done | P1 | 2026-12-27 | M0 — Hardening / Host and users |
 | [T-039](T-039-m0-idle-upd.md) | Build idle-gated security updates | not_started | P1 | 2026-12-02 | M2 — Reconciler and self-deploy |
 | [T-200](T-200-m3-cmd-prioritize.md) | Add the /prioritize command | not_started | P1 | 2026-12-02 | M3 — Telegram |
 | [T-205](T-205-m3-cmd-quota.md) | Add the /quota command | not_started | P1 | 2026-12-02 | M3 — Telegram |
@@ -349,9 +349,10 @@ Last update: 2026-12-27
 | [T-312](T-312-m4x-trace.md) | Trace one M4 task and explain it back | not_started | P1 | 2026-12-02 | M4 — CI, review, repair |
 | [T-313](T-313-m4done.md) | Mark M4 done | not_started | P1 | 2026-12-02 | M4 — CI, review, repair |
 | [T-381](T-381-sx-roadmap-m3.md) | Correct the roadmap line that all twelve invariants are automated by M3 | not_started | P1 | 2026-12-02 | Security test matrix |
-| [T-385](T-385-windows-client.md) | Make the deployment commands work from Windows PowerShell and force LF line endings | in_review | P1 | 2026-12-27 | none |
+| [T-385](T-385-windows-client.md) | Make the deployment commands work from Windows PowerShell and force LF line endings | done | P1 | 2026-12-27 | none |
 | [T-391](T-391-s12-hook-mode.md) | Track the pre-commit hook as executable (S12) | done | P1 | 2026-12-24 | Stage P — Prepare (no code) |
 | [T-392](T-392-m0-ops-agent-egress.md) | Restrict the ops-agent shell and outbound network | not_started | P1 | 2026-12-24 | M0 — Hardening / Ops agent |
+| [T-395](T-395-cloud-session-hook.md) | Enable the pre-commit hook at cloud session start (redo PR 21) | not_started | P1 | 2026-12-27 | Stage P — Prepare (no code) |
 | [T-068](T-068-m0-template-drift.md) | Check managed-repo copies for drift from the templates | not_started | P2 | 2026-12-02 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-306](T-306-m4c-nightly-long.md) | Run long ignored tests nightly | not_started | P2 | 2026-12-02 | M4 — CI, review, repair / Managed-project CI policy |
 | [T-307](T-307-m4c-nightly-bench.md) | Run CPU benchmarks nightly | not_started | P2 | 2026-12-02 | M4 — CI, review, repair / Managed-project CI policy |
@@ -402,11 +403,13 @@ Last update: 2026-12-27
 | [T-363](T-363-m7x-trace.md) | Trace one M7 task and explain it back | not_started | P2 | 2026-12-02 | M7 — Planning, feedback and second project |
 | [T-364](T-364-m7done.md) | Mark M7 done | not_started | P2 | 2026-12-02 | M7 — Planning, feedback and second project |
 | [T-370](T-370-sx-s5.md) | Add S5 to the post-deploy invariant suite | not_started | P2 | 2026-12-02 | Security test matrix |
-| [T-382](T-382-m0-host-setup-script.md) | Host setup script synced with runbook | in_review | P2 | 2026-12-27 | M0 — Hardening |
+| [T-382](T-382-m0-host-setup-script.md) | Host setup script synced with runbook | done | P2 | 2026-12-27 | M0 — Hardening |
 | [T-383](T-383-a1-host-capability.md) | Amend the roadmap with the host capability model (A1) | in_progress | P2 | 2026-12-19 | Host capability model (amendment A1, 2026-12-17) |
 | [T-384](T-384-private-plan-template.md) | Add a private-plan template and record the decision in an ADR | in_progress | P2 | 2026-12-19 | none |
 | [T-387](T-387-setup-host-verify-errexit.md) | Stop setup-host.sh Verify blocks ending at the first expected failure | done | P2 | 2026-12-27 | none |
 | [T-388](T-388-setup-host-step10-order.md) | Make setup-host.sh run step 10's Verify before loading the rule at boot | not_started | P2 | 2026-12-24 | none |
+| [T-394](T-394-hostonly-ssh-adr.md) | Decide by ADR whether a host-only network is an allowed SSH path | not_started | P2 | 2026-12-27 | Host capability model (amendment A1, 2026-12-17) / Inbound access per profile |
+| [T-396](T-396-roadmap-adr-drift.md) | Bring the roadmap into line with ADR 0012 and ADR 0022 | not_started | P2 | 2026-12-27 | M0 — Hardening / Egress proxy and job unit |
 | [T-300](T-300-m4c-crosscompile.md) | Offer optional cross-compiled Windows builds on Linux | not_started | P3 | 2026-12-02 | M4 — CI, review, repair / Managed-project CI policy |
 | [T-301](T-301-m4c-windows-only-needed.md) | Use a real Windows runner only for tests that must run there | not_started | P3 | 2026-12-02 | M4 — CI, review, repair / Managed-project CI policy |
 | [T-325](T-325-m5-ext-terms.md) | Read an external review service's retention terms | not_started | P3 | 2026-12-02 | M5 — Shadow mode (2 weeks) |

@@ -45,12 +45,21 @@
     "0012": "916bb73520519ab5",
     "0013": "fb776fb874b1ff2e",
     "0014": "0f79cdee26d818a7",
+    "0015": "c078c2dffcc366ac",
+    "0016": "757aa02ec351516f",
+    "0017": "4ff5ac19d4e39192",
+    "0018": "2f774d6cb75e1529",
+    "0019": "b444f593be0b951e",
+    "0020": "3a88de51bbb6a778",
+    "0021": "4711b2a05133d657",
+    "0022": "d496671d45386acc",
     "0023": "f08e9982b399bbcb",
     "0024": "55ac2c7dd9b03baf",
     "0025": "a7eb1da98bfaffd6",
     "0026": "71eef40652ee50cc",
     "0027": "4c179e5685cad8f6",
-    "0028": "0675e381997f8ee9"
+    "0028": "0675e381997f8ee9",
+    "0029": "16987155ead1613b"
   },
   "docs": {
     "claude-rules": {
@@ -134,14 +143,14 @@
       "verified_against": {}
     },
     "roadmap": {
-      "fingerprint": "58e80a717a16a1d6",
+      "fingerprint": "e4e6b3297bffe513",
       "last_review": {
         "by": "claude-code",
-        "date": "2026-12-02",
-        "note": "Re-read the whole roadmap after T-038 changed line 118 (M0 Host and users, updates box) to match ADR 0004: by hand, all updates, no automatic reboot, dnf-automatic timers masked, idle-gated follow-up named. No other roadmap line mentions updates. Headings, other boxes and the reconcile date unchanged. roadmap has no depends_on and no governs, so no stale dependencies."
+        "date": "2026-12-27",
+        "note": "Read the whole file for T-038. The updates box matches ADR 0004 and the owner set the reconciled date. Known differences, not fixed here: setup-token lines vs ADR 0022 and 'ADR 0012 (proposed)' (T-396); host-only SSH not among the Q5 paths (T-394). roadmap has no depends_on or governs."
       },
       "path": "docs/plan/roadmap.md",
-      "reviewed_fingerprint": "5a6283af07423b4b",
+      "reviewed_fingerprint": "e4e6b3297bffe513",
       "verified_against": {}
     },
     "runbook": {
@@ -591,8 +600,11 @@
     "T-390",
     "T-391",
     "T-392",
-    "T-393"
+    "T-393",
+    "T-394",
+    "T-395",
+    "T-396"
   ],
-  "updated": "2026-12-25",
+  "updated": "2026-12-27",
   "version": 2
 }

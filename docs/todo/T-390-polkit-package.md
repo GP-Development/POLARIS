@@ -1,7 +1,7 @@
 ---
 id: T-390
 title: "Install polkit in runbook step 14 before anything uses it"
-status: in_review
+status: done
 priority: P0
 produces: [docs/adr/0019-polkit-package.md, docs/runbook.md, docs/security/controls.md, tests/unit/test_host_first_run.py]
 blocked_by: []
@@ -40,3 +40,4 @@ Runbook step 14 works on a host that has no polkit yet, such as a Minimal Instal
 - Security invariant(s): S1, S11. The polkit rule does not change.
 - Related: T-389 (first-run audit). T-057 (the rule on the host) is the owner's to mark.
 - 2026-12-27: Checked and kept `in_review`. PR #20 is merged. Not met: step 14 has not been reported run on a host without polkit (the controls register says not proven).
+- 2026-12-27: **the owner waived** the item "run step 14 on a host restored to a state without polkit". The box stays unticked. The install line is not proven on a fresh host.

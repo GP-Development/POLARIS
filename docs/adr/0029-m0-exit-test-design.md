@@ -1,6 +1,6 @@
 # 0029 — How the M0 exit test proves each invariant
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-25
 - Roadmap step: M0, "Exit test"; TODOs T-077 to T-083
 

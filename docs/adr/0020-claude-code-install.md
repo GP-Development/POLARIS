@@ -1,6 +1,6 @@
 # 0020 — Install Claude Code from the signed package repo, disabled by default
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-24
 - Roadmap step: M0, "Host and users", second item ("Claude Code pinned and updated by the owner"); T-040
 

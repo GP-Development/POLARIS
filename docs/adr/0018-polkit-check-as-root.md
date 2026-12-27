@@ -1,6 +1,6 @@
 # 0018 — Runbook Check A asks polkit as root about a polaris process
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-24
 - Roadmap step: M0, "Egress proxy and job unit"; TODO T-389
 

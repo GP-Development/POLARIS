@@ -1,6 +1,6 @@
 # 0019 — Step 14 installs polkit and starts it
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-24
 - Roadmap step: M0, "Egress proxy and job unit", fourth item; TODO T-390
 

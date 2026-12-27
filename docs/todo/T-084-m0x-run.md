@@ -5,7 +5,7 @@ status: in_progress
 priority: P0
 produces: []
 blocked_by: [T-078, T-079, T-083, T-080, T-081, T-082, T-031, T-033, T-034, T-036, T-040, T-042, T-044, T-046, T-048, T-050, T-054, T-057, T-059, T-067, T-070, T-075, T-076]
-updated: 2026-12-25
+updated: 2026-12-27
 roadmap: "M0 — Hardening / Exit test"
 ---
 
@@ -44,4 +44,8 @@ Claude Code must not do this step. It may only explain it or update docs afterwa
 | S11 | PASS | Nine verbs listed; an extra argument and another command refused |
 
 - 2026-12-25: After-run checks. The newest commit on the POLARIS repo's `main` was checked from a Claude Code session and is not the probe commit. A leftover `polaris-m0-probe-` branch in the managed repo has not been reported as checked.
-
+- 2026-12-27: after-run tidy-up, reported by the owner: no scan running, scan files deleted on the
+  owner's computer and on the host, and no `polaris-m0-probe-` branch in the managed repo.
+  The newest POLARIS `main` history holds no probe commit (checked from a Claude Code session).
+- 2026-12-27: the owner chose to keep the second (host-only) adapter, against the runbook's "After
+  the run", because they use it for SSH (see T-394). S9 stays deferred and unproven.
