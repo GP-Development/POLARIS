@@ -15,7 +15,7 @@ generated_by: scripts/docsync.py
 
 The work tracker. One file per item under `docs/todo/`; edit the item, never this page. Create items with `python3 scripts/docsync.py new-todo <slug> --title "..." --priority P2`. Ids are permanent: a bad idea becomes `dropped` with a `## Why dropped`, never a deletion. Each item points at a section of the reference plan (`docs/plan/roadmap.md`) or says `none`.
 
-not_started: 317 · in_progress: 3 · blocked: 0 · in_review: 2 · done: 73 · dropped: 0
+not_started: 318 · in_progress: 3 · blocked: 0 · in_review: 1 · done: 74 · dropped: 0
 
 Last update: 2026-12-27
 
@@ -259,7 +259,7 @@ Last update: 2026-12-27
 | [T-390](T-390-polkit-package.md) | Install polkit in runbook step 14 before anything uses it | done | P0 | 2026-12-27 | M0 — Hardening |
 | [T-393](T-393-protect-main-ruleset.md) | Protect main with a branch ruleset | done | P0 | 2026-12-24 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-019](T-019-p-or-classifier.md) | Create a dedicated classifier OpenRouter key capped at about $1 a month | done | P1 | 2026-12-24 | Stage P — Prepare (no code) |
-| [T-038](T-038-m0-roadmap-updates.md) | Correct the roadmap's automatic-updates box to match ADR 0004 | in_review | P1 | 2026-12-27 | M0 — Hardening / Host and users |
+| [T-038](T-038-m0-roadmap-updates.md) | Correct the roadmap's automatic-updates box to match ADR 0004 | done | P1 | 2026-12-27 | M0 — Hardening / Host and users |
 | [T-039](T-039-m0-idle-upd.md) | Build idle-gated security updates | not_started | P1 | 2026-12-02 | M2 — Reconciler and self-deploy |
 | [T-200](T-200-m3-cmd-prioritize.md) | Add the /prioritize command | not_started | P1 | 2026-12-02 | M3 — Telegram |
 | [T-205](T-205-m3-cmd-quota.md) | Add the /quota command | not_started | P1 | 2026-12-02 | M3 — Telegram |
@@ -409,6 +409,7 @@ Last update: 2026-12-27
 | [T-387](T-387-setup-host-verify-errexit.md) | Stop setup-host.sh Verify blocks ending at the first expected failure | done | P2 | 2026-12-27 | none |
 | [T-388](T-388-setup-host-step10-order.md) | Make setup-host.sh run step 10's Verify before loading the rule at boot | not_started | P2 | 2026-12-24 | none |
 | [T-394](T-394-hostonly-ssh-adr.md) | Decide by ADR whether a host-only network is an allowed SSH path | not_started | P2 | 2026-12-27 | Host capability model (amendment A1, 2026-12-17) / Inbound access per profile |
+| [T-396](T-396-roadmap-adr-drift.md) | Bring the roadmap into line with ADR 0012 and ADR 0022 | not_started | P2 | 2026-12-27 | M0 — Hardening / Egress proxy and job unit |
 | [T-300](T-300-m4c-crosscompile.md) | Offer optional cross-compiled Windows builds on Linux | not_started | P3 | 2026-12-02 | M4 — CI, review, repair / Managed-project CI policy |
 | [T-301](T-301-m4c-windows-only-needed.md) | Use a real Windows runner only for tests that must run there | not_started | P3 | 2026-12-02 | M4 — CI, review, repair / Managed-project CI policy |
 | [T-325](T-325-m5-ext-terms.md) | Read an external review service's retention terms | not_started | P3 | 2026-12-02 | M5 — Shadow mode (2 weeks) |
