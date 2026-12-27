@@ -1,6 +1,6 @@
 # 0030 — Cloud sessions enable the pre-commit hook at start
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-27
 - Roadmap step: none (process control requested by the owner); TODO T-395
 

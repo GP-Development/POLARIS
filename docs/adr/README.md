@@ -46,4 +46,4 @@ One file per decision. An accepted record is never edited: to reverse it, write 
 | [0027](0027-policy-content-rules.md) | Content rules of the managed-repo policy.yml | accepted | 2026-12-25 |
 | [0028](0028-gitleaks-in-managed-repos.md) | gitleaks in managed repos: pin and scan design | accepted | 2026-12-25 |
 | [0029](0029-m0-exit-test-design.md) | How the M0 exit test proves each invariant | accepted | 2026-12-25 |
-| [0030](0030-cloud-session-hook.md) | Cloud sessions enable the pre-commit hook at start | proposed | 2026-12-27 |
+| [0030](0030-cloud-session-hook.md) | Cloud sessions enable the pre-commit hook at start | accepted | 2026-12-27 |
