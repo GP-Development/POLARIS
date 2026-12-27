@@ -15,7 +15,7 @@ generated_by: scripts/docsync.py
 
 The work tracker. One file per item under `docs/todo/`; edit the item, never this page. Create items with `python3 scripts/docsync.py new-todo <slug> --title "..." --priority P2`. Ids are permanent: a bad idea becomes `dropped` with a `## Why dropped`, never a deletion. Each item points at a section of the reference plan (`docs/plan/roadmap.md`) or says `none`.
 
-not_started: 316 · in_progress: 3 · blocked: 0 · in_review: 1 · done: 76 · dropped: 0
+not_started: 316 · in_progress: 3 · blocked: 0 · in_review: 1 · done: 77 · dropped: 0
 
 Last update: 2026-12-27
 
@@ -353,6 +353,7 @@ Last update: 2026-12-27
 | [T-391](T-391-s12-hook-mode.md) | Track the pre-commit hook as executable (S12) | done | P1 | 2026-12-24 | Stage P — Prepare (no code) |
 | [T-392](T-392-m0-ops-agent-egress.md) | Restrict the ops-agent shell and outbound network | not_started | P1 | 2026-12-24 | M0 — Hardening / Ops agent |
 | [T-395](T-395-cloud-session-hook.md) | Enable the pre-commit hook at cloud session start (redo PR 21) | done | P1 | 2026-12-27 | Stage P — Prepare (no code) |
+| [T-397](T-397-hook-denylist-crlf.md) | Make the pre-commit hook read a denylist with Windows line endings | not_started | P1 | 2026-12-27 | none |
 | [T-068](T-068-m0-template-drift.md) | Check managed-repo copies for drift from the templates | not_started | P2 | 2026-12-02 | M0 — Hardening / GitHub and repo controls (in each managed repo) |
 | [T-306](T-306-m4c-nightly-long.md) | Run long ignored tests nightly | not_started | P2 | 2026-12-02 | M4 — CI, review, repair / Managed-project CI policy |
 | [T-307](T-307-m4c-nightly-bench.md) | Run CPU benchmarks nightly | not_started | P2 | 2026-12-02 | M4 — CI, review, repair / Managed-project CI policy |
@@ -397,8 +398,8 @@ Last update: 2026-12-27
 | [T-357](T-357-m7-phases.md) | Let the PM propose whole roadmap phases | not_started | P2 | 2026-12-02 | M7 — Planning, feedback and second project |
 | [T-358](T-358-m7-polaris-human.md) | Register the POLARIS repo with merge_mode = human | not_started | P2 | 2026-12-02 | M7 — Planning, feedback and second project |
 | [T-359](T-359-m7-dataflow-check.md) | Require a data-flow note in each POLARIS PR | not_started | P2 | 2026-12-02 | M7 — Planning, feedback and second project |
-| [T-360](T-360-m7-prepublish-doc.md) | Write the pre-publish checklist for making the POLARIS repo public | not_started | P2 | 2026-12-02 | M7 — Planning, feedback and second project |
-| [T-361](T-361-m7-prepublish.md) | Complete the pre-publish checklist before the repo goes public | not_started | P2 | 2026-12-02 | M7 — Planning, feedback and second project |
+| [T-360](T-360-m7-prepublish-doc.md) | Write the pre-publish checklist for making the POLARIS repo public | done | P2 | 2026-12-27 | M7 — Planning, feedback and second project |
+| [T-361](T-361-m7-prepublish.md) | Complete the pre-publish checklist before the repo goes public | not_started | P2 | 2026-12-27 | M7 — Planning, feedback and second project |
 | [T-362](T-362-m7x-phase.md) | Propose, approve and execute a roadmap phase end to end | not_started | P2 | 2026-12-02 | M7 — Planning, feedback and second project |
 | [T-363](T-363-m7x-trace.md) | Trace one M7 task and explain it back | not_started | P2 | 2026-12-02 | M7 — Planning, feedback and second project |
 | [T-364](T-364-m7done.md) | Mark M7 done | not_started | P2 | 2026-12-02 | M7 — Planning, feedback and second project |

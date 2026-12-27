@@ -30,7 +30,8 @@
     "0028",
     "0029",
     "0030",
-    "0031"
+    "0031",
+    "0032"
   ],
   "adrs": {
     "0001": "77eb3150bf8d72c8",
@@ -63,7 +64,8 @@
     "0028": "0675e381997f8ee9",
     "0029": "16987155ead1613b",
     "0030": "b0301bedd9fc73f4",
-    "0031": "ad99d60ea6683802"
+    "0031": "ad99d60ea6683802",
+    "0032": "d186ccea7fb19412"
   },
   "docs": {
     "claude-rules": {
@@ -158,16 +160,17 @@
       "verified_against": {}
     },
     "runbook": {
-      "fingerprint": "cef1c27bf4f720a0",
+      "fingerprint": "5fb90e8289f0ff6c",
       "last_review": {
         "by": "claude-code",
-        "date": "2026-12-25",
-        "note": "Re-read the S9 port scan section after adding the placeholder-address explanation; commands unchanged; no deploy/system file changed"
+        "date": "2026-12-27",
+        "note": "T-360: added and re-read the Public repository checklist against scripts/scan_history.py; ran its part 1 and part 2 bash blocks as written on the real public history (PowerShell twin not run). Host sections unchanged and not re-verified; no deploy/system file changed."
       },
       "path": "docs/runbook.md",
-      "reviewed_fingerprint": "cef1c27bf4f720a0",
+      "reviewed_fingerprint": "5fb90e8289f0ff6c",
       "verified_against": {
-        "path:deploy/system/**": "549e4fae6fe52df1"
+        "path:deploy/system/**": "549e4fae6fe52df1",
+        "path:scripts/scan_history.py": "01dee05db2c7d9b5"
       }
     },
     "security": {
@@ -182,14 +185,14 @@
       "verified_against": {}
     },
     "security-controls": {
-      "fingerprint": "5652b59d7480f38f",
+      "fingerprint": "8ef07eda93cdf1c2",
       "last_review": {
         "by": "claude-code",
         "date": "2026-12-27",
-        "note": "T-395: read the whole register. Checked the SessionStart row against .claude/settings.json, ADR 0030 and this cloud session (core.hooksPath set from .git/config by the hook). Only that row changed; other rows were read, not re-verified against code or a host. No stale dependencies."
+        "note": "T-360: checked the new full-history scan row against scripts/scan_history.py, its tests and ADR 0032. Only that row changed; other rows not re-verified. No governed file changed."
       },
       "path": "docs/security/controls.md",
-      "reviewed_fingerprint": "5652b59d7480f38f",
+      "reviewed_fingerprint": "8ef07eda93cdf1c2",
       "verified_against": {
         "path:.claude/settings.json": "7d5aae93f5a8bdae",
         "path:.github/workflows/**": "22bce74f2de8c4e3",
@@ -607,7 +610,8 @@
     "T-393",
     "T-394",
     "T-395",
-    "T-396"
+    "T-396",
+    "T-397"
   ],
   "updated": "2026-12-27",
   "version": 2

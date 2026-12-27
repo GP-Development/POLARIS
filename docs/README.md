@@ -26,7 +26,7 @@ Every document in the repository, built from each file's front matter. To add a 
 | [docs/ops-agent.md](ops-agent.md) | `ops-agent` | authoritative | The format of every message the ops agent sends, with one example per verb |
 | [docs/plan/roadmap.md](plan/roadmap.md) | `roadmap` | authoritative | The reference build plan: stages, steps and exit tests (frozen; progress lives in docs/todo) |
 | [docs/process/session-loop.md](process/session-loop.md) | `session-loop` | authoritative | How each build step goes from TODO to merged PR |
-| [docs/runbook.md](runbook.md) | `runbook` | authoritative | How the owner sets up, hardens and recovers the host, step by step |
+| [docs/runbook.md](runbook.md) | `runbook` | authoritative | How the owner sets up, hardens and recovers the host, step by step, and checks the public repository |
 | [docs/security.md](security.md) | `security` | authoritative | The threat model, trust boundaries and secrets-handling rules at a glance; the controls log itself lives in security-controls |
 | [docs/security/controls.md](security/controls.md) | `security-controls` | authoritative | The invariants S1 to S12 and the one log of every control that enforces them |
 | [docs/templates/private-plan.example.md](templates/private-plan.example.md) | `private-plan-template` | authoritative | What a private plan holds, as a template to copy outside the repository |
