@@ -48,3 +48,4 @@ One file per decision. An accepted record is never edited: to reverse it, write 
 | [0029](0029-m0-exit-test-design.md) | How the M0 exit test proves each invariant | accepted | 2026-12-25 |
 | [0030](0030-cloud-session-hook.md) | Cloud sessions enable the pre-commit hook at start | accepted | 2026-12-27 |
 | [0031](0031-merge-mode-config-shape.md) | Shape of the per-repo merge_mode setting | accepted | 2026-12-27 |
+| [0032](0032-public-repo-checklist.md) | Public repository checklist, ahead of M7 | accepted | 2026-12-27 |

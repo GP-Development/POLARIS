@@ -2,10 +2,10 @@
 doc_id: runbook
 title: "Runbook"
 status: authoritative
-owns: How the owner sets up, hardens and recovers the host, step by step
-update_when: A setup, recovery or operations step changes, or a file under deploy/system changes
+owns: How the owner sets up, hardens and recovers the host, step by step, and checks the public repository
+update_when: A setup, recovery or operations step changes, or a file under deploy/system or the history scan changes
 depends_on: []
-governs: [deploy/system/**]
+governs: [deploy/system/**, scripts/scan_history.py]
 ---
 
 # POLARIS runbook
@@ -2080,3 +2080,177 @@ unit by hand.
 - If the script printed `App token NOT revoked`, the token still expires on its own within an
   hour. If you think it leaked, suspend the App.
 - Undo of the setup: `sudo rm /etc/polaris/m0.conf ~/polaris-deploy/m0.sh`. Keep `git`.
+
+## Public repository checklist
+
+This repository is public. Anyone can read every commit, branch, pull request and check log,
+including old versions of a file. This checklist looks for what must not be there (S12):
+secrets, and anything that identifies you, your host or your projects. Why it exists before
+M7 is in ADR 0032.
+
+Do it once now (T-361), and again before you mark a milestone done. Record only the date and
+the result in the TODO: never write there what was found.
+
+**Rules for every part**
+
+- Your denylist stays on your own computer. Do not paste it, or any match, into a chat, an
+  issue, a pull request or a commit.
+- If an AI agent manages your own computer, run part 1 yourself.
+- If you find something, go to "If you find something" below before you change anything.
+
+### Part 1: search the whole history for your private words
+
+Only you can do this part. `scripts/scan_history.py` reads your denylist and a full copy of
+the repository. It opens no network connection and changes nothing. It prints counts and
+places, and names a word only by its line number in your denylist.
+
+First bring your denylist up to date: host names, project and repository names, account
+names, and any address or domain of yours. The default place is
+`~/.config/polaris/denylist.txt`.
+
+Run this in the folder that **contains** your POLARIS clone, after you pull `main`. Replace
+`example-owner/example-repo` with the address of this repository. `--mirror` matters: a
+normal clone leaves out closed pull requests. The downloads hold public data and need no
+sign-in.
+
+```bash
+mkdir polaris-scan
+git clone --mirror https://github.com/example-owner/example-repo.git polaris-scan/history.git
+api=https://api.github.com/repos/example-owner/example-repo
+curl -fsS -o polaris-scan/issues.json "$api/issues?state=all&per_page=100"
+curl -fsS -o polaris-scan/issue-comments.json "$api/issues/comments?per_page=100"
+curl -fsS -o polaris-scan/review-comments.json "$api/pulls/comments?per_page=100"
+curl -fsS -o polaris-scan/commit-comments.json "$api/comments?per_page=100"
+python3 POLARIS/scripts/scan_history.py --repo polaris-scan/history.git \
+  --github polaris-scan/issue-comments.json polaris-scan/review-comments.json \
+  polaris-scan/commit-comments.json polaris-scan/issues.json
+```
+
+On Windows (PowerShell):
+
+```powershell
+mkdir polaris-scan
+git clone --mirror https://github.com/example-owner/example-repo.git polaris-scan/history.git
+$api = "https://api.github.com/repos/example-owner/example-repo"
+curl.exe -fsS -o polaris-scan/issues.json "$api/issues?state=all&per_page=100"
+curl.exe -fsS -o polaris-scan/issue-comments.json "$api/issues/comments?per_page=100"
+curl.exe -fsS -o polaris-scan/review-comments.json "$api/pulls/comments?per_page=100"
+curl.exe -fsS -o polaris-scan/commit-comments.json "$api/comments?per_page=100"
+py -3 POLARIS/scripts/scan_history.py --repo polaris-scan/history.git `
+  --github polaris-scan/issue-comments.json polaris-scan/review-comments.json `
+  polaris-scan/commit-comments.json polaris-scan/issues.json
+```
+
+`issues.json` holds the pull requests too: GitHub counts each one as an issue. A file holds
+at most 100 items. If any file is full, download the next one with `&page=2` added to the
+address, and put the last page of that kind last in the list.
+
+Expected when it is clean (your numbers differ):
+
+```text
+scan_history: self-test passed (a planted word was found everywhere)
+scan_history: read 134 commit(s), 992 file version(s) and 44 GitHub item(s) for 12 denylist word(s)
+scan_history: no denylisted word found
+```
+
+- `FOUND denylist line 4 in file content` means that the word on line 4 of your denylist is
+  in the repository. To see which commits hold a blob, run this in the mirror, on your own
+  screen only: `git log --all --oneline --find-object=<blob id>`.
+- `NOT scanned` means the check did not happen. It is never a pass. Fix the cause it names.
+- A word in `author or committer` is the name in a commit's author field. Older commits keep
+  theirs (ADR 0032). Look only for commits made after 2026-12-27.
+
+Then delete the `polaris-scan` folder.
+
+What this does not cover: check logs and the summary text of pull request reviews, words
+inside pictures or compressed files, words split over two lines, commits that no branch or
+pull request holds any more, and copies other people already made.
+
+### Part 2: search for secrets
+
+This part needs no private data, so you may ask a Claude Code cloud session to do it. It
+needs a Linux shell (on Windows, WSL). It uses the gitleaks version, checksum and method of
+ADR 0028, on every branch and pull request. Run it before you delete `polaris-scan`, in the
+same folder.
+
+```bash
+(
+set -euo pipefail
+cd polaris-scan
+sum=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+curl --proto '=https' -fsSL -o gitleaks.tar.gz \
+  https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+echo "$sum  gitleaks.tar.gz" | sha256sum --check
+tar -xzf gitleaks.tar.gz gitleaks
+git --git-dir=history.git log --all -p -U0 -m --text --no-color --no-ext-diff \
+  --no-textconv --no-renames | grep -av '^-' > history.txt
+cat issues.json issue-comments.json review-comments.json commit-comments.json >> history.txt
+./gitleaks stdin --config ../POLARIS/templates/managed-repo/.gitleaks.toml \
+  --ignore-gitleaks-allow --redact --no-banner < history.txt
+)
+```
+
+Expected: `gitleaks.tar.gz: OK`, then `no leaks found`. Any other end is not a pass. A
+secret that was deleted later is still found, in the commit that added it. (`grep` drops
+only removed lines; each of them was an added line once.)
+
+### Part 3: review the settings on GitHub
+
+Open the repository on GitHub, then **Settings**. GitHub moves these pages now and then; the
+names matter more than the place. You sign in for this, so it is yours to do.
+
+| Look at | It should be | Why |
+| --- | --- | --- |
+| Collaborators | Only you, and nobody you do not know | Write access can change workflows and branches |
+| Rules, Rulesets | `protect-main` is Active, with an empty bypass list | Stops a direct push to `main` (S5) |
+| Actions, General: workflow permissions | Read only, and Actions may not create or approve pull requests | A workflow that forgets to limit itself gets a weak token |
+| Actions, General: approval for fork pull requests | Required for **all external contributors** | A stranger's pull request must not run anything before you look |
+| Secrets and variables, Actions | Empty | No workflow here needs a secret |
+| Deploy keys | None | Each one is a standing way in |
+| Webhooks | None that you do not know | Each one sends repository events to someone |
+| GitHub Apps | Only the ones you installed, each on selected repositories | An App acts with its own permissions |
+| Security: secret scanning and push protection | On | GitHub blocks many known kinds of key before they land |
+| Security: Dependabot alerts | On | Warns about a known hole in a dependency, once there are any |
+| Security: private vulnerability reporting | On | Someone who finds a hole can tell you without telling everyone |
+| Security tab: secret scanning alerts | None open | An open alert is a leak: see below |
+| General, Features: Wiki | Off while unused | One less public place to write in by mistake |
+
+There is no licence file. Without one, others may read the code but get no general right to
+reuse it. That is a choice, not a mistake; change it only if you want reuse.
+
+### Part 4: your name on new commits
+
+GitHub writes the **Name** from your public profile into the author field of each merge you
+make on the website, and your own computer writes git's `user.name` into the commits you make
+there. To keep a real name out of new commits:
+
+1. On GitHub, open **Settings**, **Public profile**, and replace or clear **Name**. This also
+   changes what people see on your profile.
+2. In **Settings**, **Emails**, keep "Keep my email addresses private" and "Block command
+   line pushes that expose my email" on.
+3. In your POLARIS clone, set a name that is not yours, and the private address that the
+   Emails page shows:
+
+   ```text
+   git config user.name "example-owner"
+   git config user.email "<the noreply address from the Emails page>"
+   ```
+
+Check it after your next merge: `git log -1 --format=%an origin/main`, after `git fetch`,
+must not show your name.
+
+### If you find something
+
+1. **A secret** (key, token, password): it is leaked, even if you delete it a minute later.
+   **Replace it first**: revoke it where it was issued, make a new one, and check the
+   service's log for use you do not recognise. Only then think about the file.
+2. **Something that identifies you, a host or a project:** remove it from the current files
+   in a normal pull request. Describe it as "a denylisted word", never by its value.
+3. **Text in a pull request or comment:** edit it, then delete the old version from its
+   "edited" menu.
+4. **A check log:** delete that run's logs on its page under Actions.
+5. **Old commits:** rewriting them is the last choice. It needs the ruleset switched off and
+   a force push, and it changes every later commit. Closed pull requests and cached pages
+   keep the old commits, and GitHub Support removes only sensitive data that replacing a
+   credential cannot fix. Copies that others made stay. Do it only when the harm is worth
+   it, as its own planned task.

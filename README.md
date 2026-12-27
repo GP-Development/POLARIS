@@ -21,7 +21,7 @@ Built from each document's front matter. Do not edit between the markers.
 - [Ops agent messages](docs/ops-agent.md): The format of every message the ops agent sends, with one example per verb
 - [Private plan template](docs/templates/private-plan.example.md): What a private plan holds, as a template to copy outside the repository
 - [POLARIS build roadmap](docs/plan/roadmap.md): The reference build plan: stages, steps and exit tests (frozen; progress lives in docs/todo)
-- [Runbook](docs/runbook.md): How the owner sets up, hardens and recovers the host, step by step
+- [Runbook](docs/runbook.md): How the owner sets up, hardens and recovers the host, step by step, and checks the public repository
 - [Security overview](docs/security.md): The threat model, trust boundaries and secrets-handling rules at a glance; the controls log itself lives in security-controls
 - [Security controls register](docs/security/controls.md): The invariants S1 to S12 and the one log of every control that enforces them
 - [Working with Claude Code](docs/process/session-loop.md): How each build step goes from TODO to merged PR
