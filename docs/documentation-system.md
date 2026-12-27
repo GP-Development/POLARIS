@@ -86,6 +86,12 @@ amendment and the original text disagree, the amendment wins. The reasons are in
     (`Read(//etc/polaris/secrets/**)`); a single `/` means project-relative.
 14. **Not implemented (Full tier):** anchor checks, `data/` schemas, `docs/workflows/`,
     branch-protection records. A `.docsync.toml` with `tier = "full"` is refused.
+15. **Cloud sessions enable the Git hook** ([ADR 0030](adr/0030-cloud-session-hook.md)). A
+    cloud session starts from a fresh clone with `core.hooksPath` unset, so the pre-commit
+    hook did not run. A `SessionStart` hook sets it when `CLAUDE_CODE_REMOTE` is `true`, and
+    only there. It cannot block a session: if it fails it prints a warning. Where repository
+    hooks do not run (several repositories, Project threads) the install step is still done
+    by hand. Tested by `test_repo_hygiene.py::CloudCommitHookTest`.
 
 ---
 
