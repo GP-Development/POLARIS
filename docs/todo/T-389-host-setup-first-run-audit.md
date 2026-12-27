@@ -1,7 +1,7 @@
 ---
 id: T-389
 title: "Audit the host setup code for first-run failures on a real RHEL-compatible 9 host"
-status: in_review
+status: done
 priority: P0
 produces: [docs/adr/0018-polkit-check-as-root.md, docs/runbook.md, docs/security/controls.md]
 blocked_by: []
@@ -27,8 +27,8 @@ The owner can run the M0 host setup on a real RHEL-compatible 9 host without a s
 - [x] The owner has a table of findings, each marked reproduced or read only.
 - [x] The owner has approved the plan.
 - [x] Each approved fix has a test that fails without it, or a stated reason why no test can.
-- [ ] The checksum list and the re-copy steps work on a host that has run some steps already.
-- [ ] The owner has run the changed checks on a real host.
+- [x] The checksum list and the re-copy steps work on a host that has run some steps already.
+- [x] The owner has run the changed checks on a real host.
 - [x] Every path in `produces` exists and none is a `stub` or `draft`.
 - [x] Every doc in `produces` has been re-read and reviewed.
 - [x] `python3 scripts/docsync.py check` passes.
@@ -40,3 +40,9 @@ The owner can run the M0 host setup on a real RHEL-compatible 9 host without a s
 - Plan approved 2026-12-24. Not done on purpose: F10 (a squid update may reset the owner of
   `squid.conf`; not confirmed on a host) and T-388.
 - 2026-12-27: Checked and kept `in_review`. PR #19 is merged. Owner to confirm: the checksum and re-copy steps on a partly set up host, and the changed checks on a real host.
+- 2026-12-27: the owner confirmed the re-copy and checksum on a partly set up host (all `OK`).
+- 2026-12-27: the owner ran `setup-host.sh --verify` for steps 2 to 12 and 14 and pasted the output
+  into the session; it matched Expected output. Step 3 and the client checks of steps 11 and
+  12 were run by the owner and reported as matching. Step 11 first also found the public key
+  in the admin's shell history; the owner cleared it and reran the check, which then matched.
+  Step 14 Check B was not rerun (`--verify` leaves it out).

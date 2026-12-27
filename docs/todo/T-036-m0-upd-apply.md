@@ -5,7 +5,7 @@ status: done
 priority: P0
 produces: []
 blocked_by: [T-035, T-029]
-updated: 2026-12-24
+updated: 2026-12-27
 roadmap: "M0 — Hardening / Host and users"
 ---
 
@@ -26,7 +26,7 @@ Claude Code must not do this step. It may only explain it or update docs afterwa
 ## Definition of done
 
 - [x] The runbook step's Verify output matches its Expected output on the host.
-- [ ] The date applied is noted here (no host names or IPs).
+- [x] The date applied is noted here (no host names or IPs).
 - [x] The owner has recorded the result in this TODO's Notes (no secrets, no identifying data) and set the status.
 
 ## Notes
@@ -35,3 +35,4 @@ Claude Code must not do this step. It may only explain it or update docs afterwa
 - Security invariant(s): none (patching hygiene).
 - Owner decision 2026-12-02: by-hand updates stay the policy (ADR 0004); interim cadence is weekly plus same-day for critical CVEs (Q1).
 - 2026-12-24: the owner reported that the step's Verify output matched its Expected output on the host. Claude Code did not see the host. The date applied was not given, so that box is open.
+- 2026-12-27: date applied 2026-12-23, taken from the timestamp of the installed file or folder, which the owner read on the host. A later reinstall would move it.
