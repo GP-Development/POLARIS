@@ -14,7 +14,7 @@ depends_on: []
 > of this plan with its `roadmap` key, and the check fails if that heading is renamed or
 > removed, so keep the headings stable. ADR 0008 records the change.
 
-Last reconciled with private plan: 2026-12-02
+Last reconciled with private plan: 2026-12-27
 
 **Checkbox rule.** A ticked box (`- [x]`) must end with evidence, checked by
 `scripts/check_roadmap.py` in the pre-commit hook and in CI:
