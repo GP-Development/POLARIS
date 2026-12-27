@@ -5,7 +5,7 @@ status: not_started
 priority: P0
 produces: [polaris/config.py, tests/unit/test_config.py]
 blocked_by: [T-002]
-updated: 2026-12-02
+updated: 2026-12-27
 roadmap: "M1 — One job, by hand / Build order"
 ---
 
@@ -33,3 +33,5 @@ Code and tests in a PR, proven by unit or integration tests with fakes and a thr
 ## Notes
 
 - Roadmap line covered: Config — pydantic model loaded from `/etc/polaris/config.toml`; unknown keys rejected.
+- 2026-12-27: from ADR 0031: refuse a repo with a missing or unknown `merge_mode`, and two
+  `[repos.*]` names that differ only in case (GitHub ignores case, TOML does not).

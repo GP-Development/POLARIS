@@ -1,16 +1,41 @@
 # config.example.toml — example instance configuration for POLARIS.
 #
-# STATUS: design sketch. No code reads this file yet; the loader is built in M1 step 2.
-# Every key is commented out on purpose. The M1 config model rejects unknown keys,
-# so nothing here takes effect by being copied before its code exists.
-#
-# OWNERSHIP: TODO T-069 owns the first real key (`merge_mode`, per managed repo). This
-# sketch exists early (roadmap amendment A1, TODO T-383); it does not do T-069's work.
+# STATUS: mostly a design sketch. No code reads this file yet; the loader is built in M1
+# step 2. The only live key is `merge_mode`, in the [repos.*] tables just below (T-069,
+# ADR 0031). Every other key is commented out on purpose (roadmap amendment A1, T-383):
+# the M1 config model rejects unknown keys, so do not uncomment one before its code exists.
 #
 # The real file is /etc/polaris/config.toml on the host. It holds instance values;
 # this file holds only fictional, generic examples (invariant S12).
 # Secrets are never written here. They are files in /etc/polaris/secrets/, read at
 # runtime, never from environment variables and never logged.
+
+# ---------------------------------------------------------------------------
+# [repos."<owner>/<repo>"] — one table per managed repo (T-069, ADR 0031)
+# ---------------------------------------------------------------------------
+# The quotes are needed: the name contains a slash. Write each repo once.
+#
+# merge_mode: how an approved pull request in this repo gets merged. Required: there is
+#   no default, so a missing or misspelled value has to be an error, never a guess.
+#
+#   "api"                POLARIS makes the merge call itself, after its own checks.
+#                        Works on every GitHub plan. Nothing merges while the host is off.
+#   "github-auto-merge"  POLARIS asks GitHub to merge once the repo's requirements are met.
+#                        GitHub may do that while the host is off. GitHub waits only for
+#                        what the repo's rules REQUIRE, so first require the policy and
+#                        test checks in a ruleset; a check that is not required cannot
+#                        stop the merge. Needs auto-merge: public repos on any plan,
+#                        private repos on a paid plan such as Pro.
+#
+# This key does not turn merging on. That is a separate switch, off by default, which
+# comes later (`merge_enabled`, roadmap M5).
+# "human" is reserved for the POLARIS repo itself (roadmap M7). Do not use it yet.
+
+[repos."example-owner/example-repo"]
+merge_mode = "api"
+
+[repos."example-owner/example-project"]
+merge_mode = "github-auto-merge"
 
 # ---------------------------------------------------------------------------
 # [host] — host capability model (roadmap amendment A1, 2026-12-17; ADR 0012)

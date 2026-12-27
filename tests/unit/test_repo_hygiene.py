@@ -25,6 +25,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import tomllib
+
 REPO = Path(__file__).resolve().parents[2]
 
 # Backticked tokens that look like repo paths. Placeholders (<x>, NNNN, *) are skipped
@@ -172,6 +174,37 @@ class PrivatePlanTemplateTest(unittest.TestCase):
             self.assertTrue(
                 ip.startswith("192.0.2."), f"non-documentation address {ip!r}"
             )
+
+
+class ExampleConfigMergeModeTest(unittest.TestCase):
+    """The example config shows a valid `merge_mode` for each managed repo (T-069, ADR 0031).
+
+    This checks the example file only. No code reads the key yet: the loader that refuses
+    a bad value on the host is M1 step 2.
+    """
+
+    ALLOWED = frozenset({"api", "github-auto-merge"})
+    # Names are fictional by pattern, so a real repo cannot be pasted in (S12).
+    FICTIONAL = re.compile(r"\Aexample-owner/example-[a-z0-9-]+\Z")
+
+    def setUp(self) -> None:
+        text = (REPO / "config.example.toml").read_text(encoding="utf-8")
+        self.repos = tomllib.loads(text).get("repos", {})
+        self.assertTrue(self.repos, "config.example.toml has no [repos.*] table")
+
+    def test_every_repo_has_an_allowed_merge_mode(self) -> None:
+        for name, settings in self.repos.items():
+            with self.subTest(repo=name):
+                self.assertIn(settings.get("merge_mode"), self.ALLOWED)
+
+    def test_both_modes_are_shown(self) -> None:
+        shown = {settings.get("merge_mode") for settings in self.repos.values()}
+        self.assertEqual(shown, self.ALLOWED)
+
+    def test_repo_names_are_fictional(self) -> None:
+        for name in self.repos:
+            with self.subTest(repo=name):
+                self.assertRegex(name, self.FICTIONAL)
 
 
 class ClaudeSettingsTest(unittest.TestCase):
