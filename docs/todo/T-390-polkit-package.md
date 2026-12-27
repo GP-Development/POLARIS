@@ -5,7 +5,7 @@ status: in_review
 priority: P0
 produces: [docs/adr/0019-polkit-package.md, docs/runbook.md, docs/security/controls.md, tests/unit/test_host_first_run.py]
 blocked_by: []
-updated: 2026-12-24
+updated: 2026-12-27
 roadmap: "M0 — Hardening"
 ---
 
@@ -28,8 +28,8 @@ Runbook step 14 works on a host that has no polkit yet, such as a Minimal Instal
 - [x] Runbook step 14 and `setup-host.sh` install polkit before anything uses it.
 - [ ] The owner has run step 14 on a host restored to a state without polkit.
 - [x] Every path in `produces` exists and none is a `stub` or `draft`.
-- [ ] Every doc in `produces` has been re-read and reviewed.
-- [ ] `python3 scripts/docsync.py check` passes.
+- [x] Every doc in `produces` has been re-read and reviewed.
+- [x] `python3 scripts/docsync.py check` passes.
 
 ## Notes
 
@@ -39,3 +39,4 @@ Runbook step 14 works on a host that has no polkit yet, such as a Minimal Instal
   after Check A.
 - Security invariant(s): S1, S11. The polkit rule does not change.
 - Related: T-389 (first-run audit). T-057 (the rule on the host) is the owner's to mark.
+- 2026-12-27: Checked and kept `in_review`. PR #20 is merged. Not met: step 14 has not been reported run on a host without polkit (the controls register says not proven).

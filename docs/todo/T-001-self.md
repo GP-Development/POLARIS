@@ -1,11 +1,11 @@
 ---
 id: T-001
 title: "Create TODOs for every roadmap build step"
-status: in_review
+status: done
 priority: P0
 produces: [tests/unit/test_todo_actor.py, docs/security/controls.md]
 blocked_by: []
-updated: 2026-12-02
+updated: 2026-12-27
 roadmap: none
 ---
 
@@ -26,13 +26,14 @@ The TODO files and their test are repo-only work, but whether each classificatio
 
 ## Definition of done
 
-- [ ] Every roadmap build step maps to at least one TODO in the PR's coverage table.
-- [ ] `tests/unit/test_todo_actor.py` passes and enforces the `## Who does it` section.
-- [ ] A process-integrity row for the classification test is in `docs/security/controls.md`.
-- [ ] Every path in `produces` exists and none is a `stub` or `draft`.
-- [ ] Every doc in `produces` has been re-read and reviewed.
-- [ ] `python3 scripts/docsync.py check` passes.
+- [x] Every roadmap build step maps to at least one TODO in the PR's coverage table.
+- [x] `tests/unit/test_todo_actor.py` passes and enforces the `## Who does it` section.
+- [x] A process-integrity row for the classification test is in `docs/security/controls.md`.
+- [x] Every path in `produces` exists and none is a `stub` or `draft`.
+- [x] Every doc in `produces` has been re-read and reviewed.
+- [x] `python3 scripts/docsync.py check` passes.
 
 ## Notes
 
 - Roadmap line covered: (this session)
+- 2026-12-27: Closed. Evidence: the coverage table in PR #4 (merged); the failing-first commit 7b34e9d; `tests/unit/test_todo_actor.py` passes; the classification row is in the controls register.
